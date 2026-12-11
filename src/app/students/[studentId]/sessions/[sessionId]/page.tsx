@@ -3,12 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ClipboardCheck } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { GenerateFeedbackCard } from "@/components/sessions/generate-feedback-card";
 import { NotesList } from "@/components/sessions/notes-list";
 import { RawNoteForm } from "@/components/sessions/raw-note-form";
 import { SubmissionUploadPanel } from "@/components/sessions/submission-upload-panel";
 import { SubmissionsList } from "@/components/sessions/submissions-list";
 import { Badge } from "@/components/ui/badge";
 import { formatIsoDateVN } from "@/lib/date-utils";
+import { isGeminiConfigured } from "@/lib/env";
 import { fetchSessionWorkspaceData } from "@/lib/queries/tutor-data";
 import { requireOwner } from "@/lib/supabase/auth";
 
@@ -30,8 +32,15 @@ async function SessionWorkspaceContent({
     notFound();
   }
 
-  const { student, session, subjects, sessionSubjects, notes, submissions } =
-    data;
+  const {
+    student,
+    session,
+    subjects,
+    sessionSubjects,
+    notes,
+    submissions,
+    assessments,
+  } = data;
 
   const activeSubjectIds = new Set(sessionSubjects.map((ss) => ss.subject_id));
   const sessionLinkedSubjects = subjects.filter((s) =>
@@ -39,6 +48,13 @@ async function SessionWorkspaceContent({
   );
   const availableSubjects =
     sessionLinkedSubjects.length > 0 ? sessionLinkedSubjects : subjects;
+
+  const ocrFilesCount = submissions.filter(
+    (s) => s.submission_type === "image" || s.submission_type === "pdf"
+  ).length;
+  const textSubmissionsCount = submissions.filter(
+    (s) => s.submission_type === "text"
+  ).length;
 
   return (
     <AppShell
@@ -85,6 +101,18 @@ async function SessionWorkspaceContent({
             </Link>
           ) : null}
         </div>
+
+        <GenerateFeedbackCard
+          studentId={student.id}
+          studentCode={student.student_code}
+          sessionId={session.id}
+          subjects={availableSubjects}
+          assessments={assessments}
+          notesCount={notes.length}
+          ocrFilesCount={ocrFilesCount}
+          textSubmissionsCount={textSubmissionsCount}
+          geminiConfigured={isGeminiConfigured()}
+        />
 
         <div className="grid gap-5 lg:grid-cols-2">
           <RawNoteForm

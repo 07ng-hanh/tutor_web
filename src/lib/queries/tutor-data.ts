@@ -1,4 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getTodayIsoDateVN } from "@/lib/date-utils";
+import {
+  buildSubjectComparison,
+  type DiffTone,
+} from "@/lib/progress-comparison";
 import type {
   AssessmentRow,
   NoteRow,
@@ -26,9 +31,13 @@ export interface DashboardRowData {
   phaseStatus: "on_track" | "delayed" | "completed";
   expectedSummary: string;
   actualSummary: string;
+  diffLabel: string;
+  diffTone: DiffTone;
+  alertCount: number;
   hasIntakeApproved: boolean;
   pendingHomeworkCount: number;
   draftCount: number;
+  latestDraftSessionId: string | null;
 }
 
 export async function fetchDashboardData(
@@ -89,6 +98,7 @@ export async function fetchDashboardData(
   const studentMap = new Map(studentRows.map((s) => [s.id, s]));
   const planBySubject = new Map(planRows.map((p) => [p.subject_id, p]));
   const sessionMap = new Map(sessionRows.map((s) => [s.id, s]));
+  const todayIso = getTodayIsoDateVN();
 
   const rows: DashboardRowData[] = subjectRows.flatMap((subject) => {
     const student = studentMap.get(subject.student_id);
@@ -118,17 +128,25 @@ export async function fetchDashboardData(
     const subjectAssessments = assessmentRows.filter(
       (a) => a.subject_id === subject.id
     );
-    const approvedIntake = subjectAssessments.find(
-      (a) => a.is_intake && a.status === "approved"
-    );
-    const latestApproved = subjectAssessments.find(
+    const approvedAssessments = subjectAssessments.filter(
       (a) => a.status === "approved"
     );
-    const draftCount = subjectAssessments.filter(
+    const approvedIntake = approvedAssessments.find((a) => a.is_intake);
+    const latestApproved = approvedAssessments[0];
+    const draftAssessments = subjectAssessments.filter(
       (a) => a.status === "draft"
-    ).length;
+    );
+    const draftCount = draftAssessments.length;
 
-    let actualSummary = "Chưa đánh giá đầu vào";
+    const comparison = buildSubjectComparison({
+      subjectCode: subject.code,
+      currentPhase,
+      allPhases: subjectPhases,
+      approvedAssessments,
+      todayIso,
+    });
+
+    let actualSummary = "Chưa có đánh giá đã duyệt";
     if (latestApproved) {
       const metrics = latestApproved.metrics as Record<string, unknown>;
       if (subject.code === "ESL" && metrics.levels && typeof metrics.levels === "object") {
@@ -144,10 +162,10 @@ export async function fetchDashboardData(
         const totalMax = sections.reduce((acc, item) => acc + (item.total ?? 0), 0);
         actualSummary =
           totalMax > 0
-            ? `Đầu vào AEAS: ${totalCorrect}/${totalMax} câu`
-            : "Đã đánh giá đầu vào AEAS";
+            ? `${totalCorrect}/${totalMax} câu (${Math.round((totalCorrect / totalMax) * 100)}%)`
+            : "Đã duyệt đánh giá AEAS";
       } else {
-        actualSummary = "Đã lưu đánh giá đầu vào";
+        actualSummary = "Đã lưu đánh giá đã duyệt";
       }
     }
 
@@ -177,9 +195,13 @@ export async function fetchDashboardData(
         phaseStatus: currentPhase?.status ?? "on_track",
         expectedSummary,
         actualSummary,
+        diffLabel: comparison.overallDiffLabel,
+        diffTone: comparison.overallTone,
+        alertCount: comparison.alerts.length,
         hasIntakeApproved: Boolean(approvedIntake),
         pendingHomeworkCount: 0,
         draftCount,
+        latestDraftSessionId: draftAssessments[0]?.session_id ?? null,
       },
     ];
   });
@@ -306,6 +328,7 @@ export async function fetchSessionWorkspaceData(
     { data: sessionSubjects },
     { data: notes },
     { data: submissions },
+    { data: assessments },
   ] = await Promise.all([
     supabase
       .from("students")
@@ -343,6 +366,12 @@ export async function fetchSessionWorkspaceData(
       .eq("session_id", sessionId)
       .eq("owner_id", userId)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("assessments")
+      .select("*")
+      .eq("session_id", sessionId)
+      .eq("owner_id", userId)
+      .order("created_at", { ascending: false }),
   ]);
 
   if (!student || !session) return null;
@@ -354,5 +383,6 @@ export async function fetchSessionWorkspaceData(
     sessionSubjects: (sessionSubjects ?? []) as SessionSubjectRow[],
     notes: (notes ?? []) as NoteRow[],
     submissions: (submissions ?? []) as SubmissionRow[],
+    assessments: (assessments ?? []) as AssessmentRow[],
   };
 }

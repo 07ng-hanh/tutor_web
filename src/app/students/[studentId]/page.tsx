@@ -1,11 +1,19 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ClipboardCheck, FileEdit } from "lucide-react";
+import {
+  ArrowLeft,
+  CheckSquare,
+  ClipboardCheck,
+  FileEdit,
+} from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { AdjustmentSuggestionsCard } from "@/components/intake/adjustment-suggestions-card";
+import { ExpectedActualTable } from "@/components/plan/expected-actual-table";
+import { PlanPhaseTable } from "@/components/plan/plan-phase-table";
 import { CreateSessionButton } from "@/components/students/create-session-button";
 import { DeleteStudentDialog } from "@/components/students/delete-student-dialog";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -23,8 +31,13 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatIsoDateVN, formatShortRangeVN } from "@/lib/date-utils";
+import {
+  formatIsoDateVN,
+  formatShortRangeVN,
+  getTodayIsoDateVN,
+} from "@/lib/date-utils";
 import { buildIntakeSuggestions } from "@/lib/intake-suggestions";
+import { buildSubjectComparison } from "@/lib/progress-comparison";
 import { fetchStudentDetailData } from "@/lib/queries/tutor-data";
 import type { AeasMetrics, EslMetrics } from "@/lib/schemas/assessment";
 import { requireOwner } from "@/lib/supabase/auth";
@@ -54,17 +67,31 @@ async function StudentDetailContent({
     submissionCountsBySession,
   } = detail;
 
+  const todayIso = getTodayIsoDateVN();
   const templateMap = new Map(templates.map((t) => [t.id, t]));
   const planMap = new Map(plans.map((p) => [p.subject_id, p]));
+
+  const pendingDrafts = assessments.filter((a) => a.status === "draft");
+  const latestDraftSessionId = pendingDrafts[0]?.session_id ?? null;
 
   const eslSubject = subjects.find((s) => s.code === "ESL");
   const aeasSubject = subjects.find((s) => s.code === "AEAS");
 
   const eslIntake = eslSubject
-    ? assessments.find((a) => a.subject_id === eslSubject.id && a.is_intake)
+    ? assessments.find(
+        (a) =>
+          a.subject_id === eslSubject.id &&
+          a.is_intake &&
+          a.status === "approved"
+      )
     : undefined;
   const aeasIntake = aeasSubject
-    ? assessments.find((a) => a.subject_id === aeasSubject.id && a.is_intake)
+    ? assessments.find(
+        (a) =>
+          a.subject_id === aeasSubject.id &&
+          a.is_intake &&
+          a.status === "approved"
+      )
     : undefined;
 
   const eslMetrics = eslIntake ? (eslIntake.metrics as EslMetrics) : null;
@@ -123,20 +150,228 @@ async function StudentDetailContent({
           </div>
         </div>
 
-        <Tabs defaultValue="subjects">
+        {pendingDrafts.length > 0 && latestDraftSessionId ? (
+          <Alert className="border-primary/40 bg-accent/50">
+            <CheckSquare aria-hidden="true" />
+            <AlertTitle>
+              Có {pendingDrafts.length} bản nháp AI đang chờ duyệt
+            </AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Dữ liệu nháp chưa được tính vào Actual cho tới khi bạn bấm
+                &ldquo;Duyệt&rdquo;.
+              </span>
+              <Link
+                href={`/students/${student.id}/sessions/${latestDraftSessionId}/review`}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                Mở màn hình duyệt
+              </Link>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        <Tabs defaultValue="plan">
           <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
-            <TabsTrigger value="subjects" className="min-h-9 cursor-pointer px-3">
-              Môn học &amp; Template
+            <TabsTrigger value="plan" className="min-h-9 cursor-pointer px-3">
+              Lộ trình (Plan)
             </TabsTrigger>
-            <TabsTrigger value="sessions" className="min-h-9 cursor-pointer px-3">
+            <TabsTrigger
+              value="comparison"
+              className="min-h-9 cursor-pointer px-3"
+            >
+              Expected vs Actual
+            </TabsTrigger>
+            <TabsTrigger
+              value="sessions"
+              className="min-h-9 cursor-pointer px-3"
+            >
               Buổi học ({sessions.length})
             </TabsTrigger>
+            <TabsTrigger
+              value="subjects"
+              className="min-h-9 cursor-pointer px-3"
+            >
+              Môn &amp; Template
+            </TabsTrigger>
             <TabsTrigger value="intake" className="min-h-9 cursor-pointer px-3">
-              Kết quả đầu vào
+              Đầu vào
             </TabsTrigger>
           </TabsList>
 
-          {/* Tab 1: Môn học & Template tham số */}
+          {/* Tab 1: Plan 5 Phase */}
+          <TabsContent value="plan" className="mt-4 flex flex-col gap-5">
+            {subjects.map((subject) => {
+              const plan = planMap.get(subject.id);
+              const subjectPhases = plan
+                ? phases.filter((p) => p.plan_id === plan.id)
+                : [];
+              return (
+                <PlanPhaseTable
+                  key={subject.id}
+                  studentId={student.id}
+                  subject={subject}
+                  planTitle={plan?.title ?? `Lộ trình ${subject.name}`}
+                  phases={subjectPhases}
+                />
+              );
+            })}
+          </TabsContent>
+
+          {/* Tab 2: Expected vs Actual Comparison */}
+          <TabsContent value="comparison" className="mt-4 flex flex-col gap-6">
+            {subjects.map((subject) => {
+              const plan = planMap.get(subject.id);
+              const subjectPhases = plan
+                ? phases.filter((p) => p.plan_id === plan.id)
+                : [];
+              const currentPhase =
+                subjectPhases.find(
+                  (p) => p.phase_number === subject.current_phase_index
+                ) ?? subjectPhases[0];
+
+              const subjectApproved = assessments.filter(
+                (a) => a.subject_id === subject.id && a.status === "approved"
+              );
+
+              const comparison = buildSubjectComparison({
+                subjectCode: subject.code,
+                currentPhase,
+                allPhases: subjectPhases,
+                approvedAssessments: subjectApproved,
+                todayIso,
+              });
+
+              return (
+                <ExpectedActualTable
+                  key={subject.id}
+                  subjectCode={subject.code}
+                  currentPhaseName={
+                    currentPhase?.name ?? `Phase ${subject.current_phase_index}`
+                  }
+                  comparison={comparison}
+                />
+              );
+            })}
+          </TabsContent>
+
+          {/* Tab 3: Danh sách buổi học & ghi chú/bài làm */}
+          <TabsContent value="sessions" className="mt-4">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">
+                  Lịch sử buổi học, ghi chú &amp; duyệt feedback
+                </CardTitle>
+                <CardDescription>
+                  Bấm vào từng buổi để gõ ghi chú thô, upload bài làm hoặc chạy
+                  AI sinh bản nháp feedback.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="rounded-lg border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Buổi</TableHead>
+                        <TableHead>Ngày</TableHead>
+                        <TableHead>Phase / Tuần</TableHead>
+                        <TableHead>Ghi chú / Bài làm</TableHead>
+                        <TableHead>Thao tác</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {sessions.length === 0 ? (
+                        <TableRow>
+                          <TableCell
+                            colSpan={5}
+                            className="py-6 text-center text-muted-foreground"
+                          >
+                            Chưa có buổi học nào. Bấm &ldquo;+ Tạo buổi hôm
+                            nay&rdquo; ở trên.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        sessions.map((session) => {
+                          const notesCount = noteCountsBySession.filter(
+                            (n) => n.session_id === session.id
+                          ).length;
+                          const subsCount = submissionCountsBySession.filter(
+                            (sub) => sub.session_id === session.id
+                          ).length;
+                          const sessionAssessments = assessments.filter(
+                            (a) => a.session_id === session.id
+                          );
+                          const hasDraft = sessionAssessments.some(
+                            (a) => a.status === "draft"
+                          );
+                          const hasApproved = sessionAssessments.some(
+                            (a) => a.status === "approved"
+                          );
+
+                          return (
+                            <TableRow key={session.id}>
+                              <TableCell className="font-medium">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span>
+                                    {session.session_type === "intake"
+                                      ? `Buổi ${session.session_number} (Đầu vào)`
+                                      : `Buổi ${session.session_number}`}
+                                  </span>
+                                  {hasDraft ? (
+                                    <Badge variant="outline">Có nháp AI</Badge>
+                                  ) : hasApproved ? (
+                                    <Badge variant="secondary">Đã duyệt</Badge>
+                                  ) : null}
+                                </div>
+                              </TableCell>
+                              <TableCell className="tabular-nums text-xs">
+                                {formatIsoDateVN(session.session_date)}
+                              </TableCell>
+                              <TableCell className="tabular-nums text-xs text-muted-foreground">
+                                Phase {session.phase_number ?? "—"} · Tuần{" "}
+                                {session.week_number ?? "—"}
+                              </TableCell>
+                              <TableCell className="tabular-nums text-xs text-muted-foreground">
+                                {notesCount} ghi chú · {subsCount} bài làm
+                              </TableCell>
+                              <TableCell>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Link
+                                    href={`/students/${student.id}/sessions/${session.id}`}
+                                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                                  >
+                                    <FileEdit
+                                      className="size-3.5"
+                                      aria-hidden="true"
+                                    />
+                                    Ghi chú &amp; AI
+                                  </Link>
+                                  {sessionAssessments.length > 0 ? (
+                                    <Link
+                                      href={`/students/${student.id}/sessions/${session.id}/review`}
+                                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+                                    >
+                                      <CheckSquare
+                                        className="size-3.5 text-primary"
+                                        aria-hidden="true"
+                                      />
+                                      Duyệt
+                                    </Link>
+                                  ) : null}
+                                </div>
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          {/* Tab 4: Môn học & Template tham số */}
           <TabsContent value="subjects" className="mt-4 flex flex-col gap-5">
             {subjects.map((subject) => {
               const template = subject.template_id
@@ -206,7 +441,7 @@ async function StudentDetailContent({
                     {subjectPhases.length > 0 ? (
                       <div>
                         <h3 className="mb-2 text-sm font-semibold text-foreground">
-                          Khung 5 Phase (2 tuần / phase)
+                          Tổng quan lịch 5 Phase
                         </h3>
                         <div className="rounded-lg border">
                           <Table>
@@ -252,93 +487,13 @@ async function StudentDetailContent({
             })}
           </TabsContent>
 
-          {/* Tab 2: Danh sách buổi học & ghi chú/bài làm */}
-          <TabsContent value="sessions" className="mt-4">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Lịch sử buổi học &amp; workspace ghi chú / file
-                </CardTitle>
-                <CardDescription>
-                  Bấm vào từng buổi để gõ ghi chú thô hoặc upload bài làm của
-                  học sinh.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Buổi</TableHead>
-                        <TableHead>Ngày</TableHead>
-                        <TableHead>Phase / Tuần</TableHead>
-                        <TableHead>Ghi chú / File</TableHead>
-                        <TableHead>Mở</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {sessions.length === 0 ? (
-                        <TableRow>
-                          <TableCell
-                            colSpan={5}
-                            className="py-6 text-center text-muted-foreground"
-                          >
-                            Chưa có buổi học nào. Bấm &ldquo;+ Tạo buổi hôm nay&rdquo; ở trên.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        sessions.map((session) => {
-                          const notesCount = noteCountsBySession.filter(
-                            (n) => n.session_id === session.id
-                          ).length;
-                          const subsCount = submissionCountsBySession.filter(
-                            (sub) => sub.session_id === session.id
-                          ).length;
-
-                          return (
-                            <TableRow key={session.id}>
-                              <TableCell className="font-medium">
-                                {session.session_type === "intake"
-                                  ? `Buổi ${session.session_number} (Đầu vào)`
-                                  : `Buổi ${session.session_number}`}
-                              </TableCell>
-                              <TableCell className="tabular-nums text-xs">
-                                {formatIsoDateVN(session.session_date)}
-                              </TableCell>
-                              <TableCell className="tabular-nums text-xs text-muted-foreground">
-                                Phase {session.phase_number ?? "—"} · Tuần{" "}
-                                {session.week_number ?? "—"}
-                              </TableCell>
-                              <TableCell className="tabular-nums text-xs text-muted-foreground">
-                                {notesCount} ghi chú · {subsCount} bài làm
-                              </TableCell>
-                              <TableCell>
-                                <Link
-                                  href={`/students/${student.id}/sessions/${session.id}`}
-                                  className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                                >
-                                  <FileEdit className="size-3.5" aria-hidden="true" />
-                                  Ghi chú &amp; File
-                                </Link>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
-
-          {/* Tab 3: Kết quả đánh giá đầu vào */}
+          {/* Tab 5: Kết quả đánh giá đầu vào */}
           <TabsContent value="intake" className="mt-4 flex flex-col gap-5">
             {!eslMetrics && !aeasMetrics ? (
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">
-                    Chưa có đánh giá đầu vào Buổi 1
+                    Chưa có đánh giá đầu vào Buổi 1 đã duyệt
                   </CardTitle>
                   <CardDescription>
                     Hoàn thành form Buổi 1 để ghi nhận mức nền tảng ESL / AEAS và
@@ -361,7 +516,8 @@ async function StudentDetailContent({
                   <Card>
                     <CardHeader>
                       <CardTitle className="text-base">
-                        Tóm tắt đầu vào <span translate="no">ESL</span> (Approved)
+                        Tóm tắt đầu vào <span translate="no">ESL</span>{" "}
+                        (Approved)
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
@@ -379,9 +535,9 @@ async function StudentDetailContent({
                                 4 kỹ năng CEFR
                               </TableCell>
                               <TableCell className="tabular-nums">
-                                Listening: {eslMetrics.levels.listening} · Speaking:{" "}
-                                {eslMetrics.levels.speaking} · Reading:{" "}
-                                {eslMetrics.levels.reading} · Writing:{" "}
+                                Listening: {eslMetrics.levels.listening} ·
+                                Speaking: {eslMetrics.levels.speaking} ·
+                                Reading: {eslMetrics.levels.reading} · Writing:{" "}
                                 {eslMetrics.levels.writing}
                               </TableCell>
                             </TableRow>
@@ -390,9 +546,10 @@ async function StudentDetailContent({
                                 Vocabulary
                               </TableCell>
                               <TableCell className="whitespace-normal">
-                                Quiz: {eslMetrics.vocabulary.quizScore ?? "—"}/100 ·
-                                Nhóm yếu:{" "}
-                                {eslMetrics.vocabulary.weakGroups.join(", ") || "—"}
+                                Quiz: {eslMetrics.vocabulary.quizScore ?? "—"}
+                                /100 · Nhóm yếu:{" "}
+                                {eslMetrics.vocabulary.weakGroups.join(", ") ||
+                                  "—"}
                               </TableCell>
                             </TableRow>
                             <TableRow>
@@ -400,9 +557,10 @@ async function StudentDetailContent({
                                 Fluency &amp; Confidence
                               </TableCell>
                               <TableCell className="tabular-nums">
-                                {eslMetrics.fluency.wordsPerResponse ?? "—"} từ/câu ·{" "}
-                                {eslMetrics.fluency.hesitationCount ?? "—"} ngập ngừng ·{" "}
-                                Confidence {eslMetrics.confidence}/5
+                                {eslMetrics.fluency.wordsPerResponse ?? "—"}{" "}
+                                từ/câu ·{" "}
+                                {eslMetrics.fluency.hesitationCount ?? "—"} ngập
+                                ngừng · Confidence {eslMetrics.confidence}/5
                               </TableCell>
                             </TableRow>
                           </TableBody>
@@ -416,7 +574,8 @@ async function StudentDetailContent({
                   <Card>
                     <CardHeader>
                       <CardTitle className="text-base">
-                        Tóm tắt đầu vào <span translate="no">AEAS</span> (Approved)
+                        Tóm tắt đầu vào <span translate="no">AEAS</span>{" "}
+                        (Approved)
                       </CardTitle>
                     </CardHeader>
                     <CardContent>

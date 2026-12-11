@@ -16,7 +16,15 @@ import {
   useTable,
   type SortingState,
 } from "@tanstack/react-table";
-import { ArrowUpDown, ClipboardCheck, FileEdit, Search } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowUpDown,
+  CheckSquare,
+  ClipboardCheck,
+  FileEdit,
+  Search,
+} from "lucide-react";
+import type { DiffTone } from "@/lib/progress-comparison";
 import type { DashboardRowData } from "@/lib/queries/tutor-data";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -28,6 +36,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+
+const DIFF_TONE_BADGE: Record<
+  DiffTone,
+  "default" | "secondary" | "destructive" | "outline"
+> = {
+  exceeded: "default",
+  met: "secondary",
+  warning: "outline",
+  behind: "destructive",
+  neutral: "outline",
+};
 
 const features = tableFeatures({
   columnFilteringFeature,
@@ -137,6 +156,17 @@ export function DashboardTable({ data }: { data: DashboardRowData[] }) {
                     {info.getValue()}
                   </span>
                 </div>
+                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                  <Badge variant={DIFF_TONE_BADGE[row.diffTone]}>
+                    {row.diffLabel}
+                  </Badge>
+                  {row.alertCount > 0 ? (
+                    <Badge variant="destructive" className="gap-1">
+                      <AlertTriangle className="size-3" aria-hidden="true" />
+                      {row.alertCount} cảnh báo
+                    </Badge>
+                  ) : null}
+                </div>
               </div>
             );
           },
@@ -149,9 +179,19 @@ export function DashboardTable({ data }: { data: DashboardRowData[] }) {
             cell: (info) => {
               const row = info.row.original;
               return (
-                <div className="flex flex-col gap-0.5 text-xs tabular-nums text-muted-foreground">
+                <div className="flex flex-col gap-1 text-xs tabular-nums text-muted-foreground">
                   <span>{row.pendingHomeworkCount} bài chưa nộp</span>
-                  <span>{row.draftCount} nháp chờ duyệt</span>
+                  {row.draftCount > 0 && row.latestDraftSessionId ? (
+                    <Link
+                      href={`/students/${row.studentId}/sessions/${row.latestDraftSessionId}/review`}
+                      className="inline-flex w-fit items-center gap-1 font-semibold text-primary underline-offset-4 hover:underline"
+                    >
+                      <CheckSquare className="size-3.5" aria-hidden="true" />
+                      {row.draftCount} nháp chờ duyệt
+                    </Link>
+                  ) : (
+                    <span>{row.draftCount} nháp chờ duyệt</span>
+                  )}
                 </div>
               );
             },
