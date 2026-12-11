@@ -15,7 +15,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   unauthorized:
     "Tài khoản không khớp email chủ sở hữu duy nhất được cấu hình trong hệ thống.",
   auth_failed:
-    "Liên kết đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng yêu cầu liên kết mới.",
+    "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại bằng mật khẩu.",
   config:
     "Ứng dụng chưa cấu hình đủ biến môi trường trên máy chủ (Supabase URL, Publishable Key, OWNER_EMAIL).",
 };
@@ -45,8 +45,8 @@ async function LoginContent({
         </div>
         <CardTitle className="text-xl">Đăng nhập giáo viên</CardTitle>
         <CardDescription>
-          Hệ thống nội bộ dành cho một gia sư duy nhất. Đăng nhập bằng Magic Link
-          qua email, đã khóa đăng ký công khai.
+          Hệ thống nội bộ dành cho một gia sư duy nhất. Nhập mật khẩu để truy
+          cập (đã tắt đăng nhập qua email).
         </CardDescription>
       </CardHeader>
 
@@ -74,6 +74,11 @@ async function LoginContent({
         ) : null}
 
         <LoginForm disabled={!isConfigured} />
+
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Quên mật khẩu? Đổi trực tiếp trong Supabase Dashboard → Authentication
+          → Users (không gửi email).
+        </p>
       </CardContent>
     </Card>
   );

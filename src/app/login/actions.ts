@@ -1,39 +1,26 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { isAuthConfigured } from "@/lib/env";
-import { isAllowedOwnerEmail } from "@/lib/supabase/auth";
+import { getOwnerEmail, isAuthConfigured } from "@/lib/env";
+import { ensureOwnerProfile, isAllowedOwnerEmail } from "@/lib/supabase/auth";
 import { createClient } from "@/lib/supabase/server";
 
-export interface MagicLinkState {
-  status: "idle" | "sent" | "error";
+export interface LoginActionState {
+  status: "idle" | "error";
   message?: string;
 }
 
-const loginEmailSchema = z.object({
-  email: z.string().trim().email("Vui lòng nhập địa chỉ email hợp lệ."),
+const loginPasswordSchema = z.object({
+  password: z.string().min(1, "Vui lòng nhập mật khẩu."),
 });
 
-async function resolveOriginFromHeaders(): Promise<string> {
-  const hdrs = await headers();
-  const originHeader = hdrs.get("origin");
-  if (originHeader) return originHeader;
-
-  const forwardedHost = hdrs.get("x-forwarded-host") ?? hdrs.get("host");
-  const proto = hdrs.get("x-forwarded-proto") ?? "https";
-  if (forwardedHost) {
-    return `${proto}://${forwardedHost}`;
-  }
-  return "http://localhost:3000";
-}
-
-export async function sendMagicLinkAction(
-  _prevState: MagicLinkState,
+export async function signInWithPasswordAction(
+  _prevState: LoginActionState,
   formData: FormData
-): Promise<MagicLinkState> {
-  if (!isAuthConfigured()) {
+): Promise<LoginActionState> {
+  const ownerEmail = getOwnerEmail();
+  if (!isAuthConfigured() || !ownerEmail) {
     return {
       status: "error",
       message:
@@ -41,57 +28,56 @@ export async function sendMagicLinkAction(
     };
   }
 
-  const parsed = loginEmailSchema.safeParse({
-    email: formData.get("email"),
+  const rawPassword = formData.get("password");
+  const parsed = loginPasswordSchema.safeParse({
+    password: typeof rawPassword === "string" ? rawPassword : "",
   });
 
   if (!parsed.success) {
     return {
       status: "error",
-      message: parsed.error.issues[0]?.message ?? "Email không hợp lệ.",
+      message: parsed.error.issues[0]?.message ?? "Vui lòng nhập mật khẩu.",
     };
   }
 
-  const email = parsed.data.email.toLowerCase();
-
-  if (!isAllowedOwnerEmail(email)) {
-    return {
-      status: "error",
-      message:
-        "Hệ thống chỉ cấp quyền cho một tài khoản gia sư duy nhất. Email này không khớp OWNER_EMAIL.",
-    };
-  }
-
-  const origin = await resolveOriginFromHeaders();
   const supabase = await createClient();
-
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: {
-      shouldCreateUser: false,
-      emailRedirectTo: `${origin}/auth/callback`,
-    },
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: ownerEmail,
+    password: parsed.data.password,
   });
 
   if (error) {
-    if (error.message.toLowerCase().includes("signups not allowed")) {
+    if (error.message.toLowerCase().includes("invalid login credentials")) {
       return {
         status: "error",
         message:
-          "Email khớp OWNER_EMAIL nhưng chưa được tạo trong Supabase Auth → Users. Hãy tạo user này một lần trong Supabase Dashboard rồi thử lại.",
+          "Mật khẩu không đúng. Nếu quên mật khẩu, hãy đặt lại trực tiếp trong Supabase Dashboard → Authentication → Users.",
       };
     }
     return {
       status: "error",
-      message: `Không gửi được liên kết đăng nhập: ${error.message}`,
+      message: `Không thể đăng nhập: ${error.message}`,
     };
   }
 
-  return {
-    status: "sent",
-    message:
-      "Đã gửi Magic Link tới hộp thư của bạn. Hãy mở liên kết trên thiết bị này để đăng nhập.",
-  };
+  if (
+    !data.user ||
+    !isAllowedOwnerEmail(data.user.email) ||
+    !(await ensureOwnerProfile(
+      supabase,
+      data.user.id,
+      data.user.email ?? ownerEmail
+    ))
+  ) {
+    await supabase.auth.signOut();
+    return {
+      status: "error",
+      message:
+        "Tài khoản không khớp chủ sở hữu duy nhất được cấu hình trong hệ thống.",
+    };
+  }
+
+  redirect("/");
 }
 
 export async function signOutAction(): Promise<void> {

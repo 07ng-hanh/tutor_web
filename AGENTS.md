@@ -23,7 +23,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - Tham chiếu các skill trong `.agents/skills/` (`ui-ux-pro-max`, `shadcn`, `web-design-guidelines`) và các plugin skill đã cài (`supabase`, `supabase-postgres-best-practices`, `react-best-practices`, `ai-sdk`).
 
 ## 2. Quy tắc kiến trúc & nghiệp vụ (Bất di bất dịch)
-- **Single-user strict**: Chỉ 1 tài khoản duy nhất khớp `OWNER_EMAIL`. Mọi Server Component, Server Action và Route Handler đều phải gọi `requireOwner()` từ `src/lib/supabase/auth.ts`. Không mở đăng ký công khai, không link chia sẻ công khai, không dùng `service_role` ở client.
+- **Single-user strict**: Chỉ 1 tài khoản duy nhất khớp `OWNER_EMAIL`. Đăng nhập bằng **mật khẩu đơn** (server tự ghép `OWNER_EMAIL` gọi `signInWithPassword`), **không dùng Magic Link / gửi email OTP**, và không làm lộ `OWNER_EMAIL` trong HTML trang `/login`. Mọi Server Component, Server Action và Route Handler đều phải gọi `requireOwner()` hoặc `requireOwnerForAction()` từ `src/lib/supabase/auth.ts`. Không mở đăng ký công khai, không link chia sẻ công khai, không dùng `service_role` ở client.
+- **Deploy sau mỗi MVP**: Sau mỗi MVP (khi `typecheck`, `lint`, `build` đã xanh), bắt buộc push nhánh hiện tại lên GitHub **và** merge/push lên nhánh `main` để đảm bảo bản chính tại `https://hanh-tutor.vercel.app/` được cập nhật ngay.
 - **Zero charts**: Cấm dùng mọi thư viện hoặc thành phần biểu đồ (radar, cột, đường, SVG chart). Mọi so sánh phải là bảng HTML/TanStack Table.
 - **Zero audio recording/transcription**: Không tích hợp ghi âm hay speech-to-text. Nghe/nói nhập qua ghi chú text; audio đề thi chỉ lưu và gắn nhãn thủ công.
 - **Ngôn ngữ**: Toàn bộ giao diện, nhãn, thông báo, báo cáo dùng tiếng Việt. Giữ tiếng Anh cho thuật ngữ chuyên môn (`Expected`, `Actual`, `CEFR`, `Vocabulary`, `Grammar`, `Listening`, `Speaking`, `Reading`, `Writing`), từ vựng, câu ví dụ và câu trích của học sinh.
