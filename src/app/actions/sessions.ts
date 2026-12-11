@@ -8,6 +8,8 @@ import {
   createSessionSchema,
   createSubmissionSchema,
   requestUploadUrlSchema,
+  updateSessionAgendaSchema,
+  updateSessionScheduleSchema,
 } from "@/lib/schemas/note-submission";
 import { requireOwnerForAction } from "@/lib/supabase/auth";
 import type { NoteRow, SubmissionRow } from "@/lib/types/database";
@@ -104,12 +106,13 @@ export async function createSessionAction(rawInput: unknown): Promise<{
         session_number: nextNumber,
         session_type: input.sessionType,
         session_date: input.sessionDate,
+        start_time: input.startTime && input.startTime.length > 0 ? input.startTime : null,
         phase_number: phaseNumber,
         week_number: weekNumber,
         duration_minutes: input.durationMinutes,
         delivery_mode: input.deliveryMode,
         meeting_url: input.meetingUrl || null,
-        status: "in_progress",
+        status: input.status,
       })
       .select("id")
       .single();
@@ -134,12 +137,144 @@ export async function createSessionAction(rawInput: unknown): Promise<{
     revalidatePath("/");
     revalidatePath(`/students/${student.id}`);
     revalidatePath("/quick-log");
+    revalidatePath("/schedule");
 
     return { ok: true, sessionId: created.id };
   } catch (err) {
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Lỗi tạo buổi học mới.",
+    };
+  }
+}
+
+export async function updateSessionScheduleAction(
+  rawInput: unknown
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const parsed = updateSessionScheduleSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error:
+          parsed.error.issues[0]?.message ?? "Thông tin lịch buổi học không hợp lệ.",
+      };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
+
+    const [{ data: student }, { data: linkedSubjects }] = await Promise.all([
+      supabase
+        .from("students")
+        .select("id, start_date")
+        .eq("id", input.studentId)
+        .eq("owner_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("session_subjects")
+        .select("subject_id")
+        .eq("session_id", input.sessionId)
+        .eq("owner_id", userId)
+        .limit(1),
+    ]);
+
+    if (!student) {
+      return { ok: false, error: "Không tìm thấy học sinh." };
+    }
+
+    let phaseNumber: number | null = null;
+    const firstSubjectId = linkedSubjects?.[0]?.subject_id;
+    if (firstSubjectId) {
+      const { data: plan } = await supabase
+        .from("plans")
+        .select("id")
+        .eq("subject_id", firstSubjectId)
+        .eq("owner_id", userId)
+        .maybeSingle();
+
+      if (plan) {
+        const { data: phases } = await supabase
+          .from("plan_phases")
+          .select("phase_number, start_date, end_date, name")
+          .eq("plan_id", plan.id)
+          .eq("owner_id", userId);
+        if (phases) {
+          phaseNumber = derivePhaseFromDate(input.sessionDate, phases).phaseNumber;
+        }
+      }
+    }
+
+    const weekNumber = deriveWeekNumber(input.sessionDate, student.start_date);
+
+    const { error } = await supabase
+      .from("sessions")
+      .update({
+        session_date: input.sessionDate,
+        start_time: input.startTime && input.startTime.length > 0 ? input.startTime : null,
+        duration_minutes: input.durationMinutes,
+        delivery_mode: input.deliveryMode,
+        meeting_url: input.meetingUrl || null,
+        status: input.status,
+        phase_number: phaseNumber,
+        week_number: weekNumber,
+      })
+      .eq("id", input.sessionId)
+      .eq("student_id", input.studentId)
+      .eq("owner_id", userId);
+
+    if (error) {
+      return { ok: false, error: `Không cập nhật được lịch: ${error.message}` };
+    }
+
+    revalidatePath("/");
+    revalidatePath("/schedule");
+    revalidatePath(`/students/${input.studentId}`);
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}/live`);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi cập nhật lịch học.",
+    };
+  }
+}
+
+export async function updateSessionAgendaStateAction(
+  rawInput: unknown
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const parsed = updateSessionAgendaSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return { ok: false, error: "Trạng thái agenda không hợp lệ." };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
+
+    const { error } = await supabase
+      .from("sessions")
+      .update({
+        agenda_state: {
+          completedSections: input.completedSections,
+          activeSectionId: input.activeSectionId ?? null,
+        },
+      })
+      .eq("id", input.sessionId)
+      .eq("student_id", input.studentId)
+      .eq("owner_id", userId);
+
+    if (error) {
+      return { ok: false, error: `Không lưu được tiến độ buổi học: ${error.message}` };
+    }
+
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}/live`);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi lưu tiến độ agenda.",
     };
   }
 }

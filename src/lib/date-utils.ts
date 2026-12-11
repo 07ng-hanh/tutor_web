@@ -1,3 +1,4 @@
+import type { PlanPhaseTemplate } from "@/lib/schemas/template";
 import type { PlanPhaseRow } from "@/lib/types/database";
 
 const VN_TIMEZONE = "Asia/Ho_Chi_Minh";
@@ -72,4 +73,53 @@ export function derivePhaseFromDate(
     phaseNumber: first?.phase_number ?? null,
     phaseName: first?.name ?? null,
   };
+}
+
+export function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const baseMs = Date.parse(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(baseMs)) return isoDate;
+  const shifted = new Date(baseMs + deltaDays * 24 * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+export function buildShiftedPhasesFromTemplate(
+  templatePhases: PlanPhaseTemplate[],
+  studentStartDate: string
+): PlanPhaseTemplate[] {
+  if (templatePhases.length === 0) {
+    return Array.from({ length: 5 }, (_, idx) => {
+      const start = shiftIsoDate(studentStartDate, idx * 14);
+      const end = shiftIsoDate(start, 13);
+      return {
+        phaseNumber: idx + 1,
+        name: `Phase ${idx + 1}`,
+        startDate: start,
+        endDate: end,
+        sessionsPerWeek: 2,
+        deliveryMode: "offline" as const,
+        expectedVocab: "",
+        expectedGrammar: "",
+        expectedSkills: "",
+        expectedAssessment: "",
+      };
+    });
+  }
+
+  const baseStart = templatePhases[0]?.startDate ?? studentStartDate;
+  const baseMs = Date.parse(`${baseStart}T00:00:00Z`);
+  const targetMs = Date.parse(`${studentStartDate}T00:00:00Z`);
+  const deltaDays =
+    Number.isNaN(baseMs) || Number.isNaN(targetMs)
+      ? 0
+      : Math.round((targetMs - baseMs) / (24 * 60 * 60 * 1000));
+
+  if (deltaDays === 0) {
+    return templatePhases;
+  }
+
+  return templatePhases.map((phase) => ({
+    ...phase,
+    startDate: shiftIsoDate(phase.startDate, deltaDays),
+    endDate: shiftIsoDate(phase.endDate, deltaDays),
+  }));
 }

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getTodayIsoDateVN } from "@/lib/date-utils";
+import { getTodayIsoDateVN, shiftIsoDate } from "@/lib/date-utils";
 import {
   buildSubjectComparison,
   type DiffTone,
@@ -7,6 +7,9 @@ import {
 import { ensureEndedPhaseDraftReports } from "@/lib/reports/auto-draft";
 import type {
   AssessmentRow,
+  AssignmentRow,
+  ExamRow,
+  ExamUsageRow,
   NoteRow,
   PlanPhaseRow,
   PlanRow,
@@ -17,6 +20,7 @@ import type {
   SubjectRow,
   SubjectTemplateRow,
   SubmissionRow,
+  VocabCardRow,
 } from "@/lib/types/database";
 
 export interface DashboardRowData {
@@ -42,6 +46,20 @@ export interface DashboardRowData {
   latestDraftSessionId: string | null;
 }
 
+export interface UpcomingSessionItem {
+  sessionId: string;
+  studentId: string;
+  studentCode: string;
+  studentName: string;
+  sessionNumber: number;
+  sessionDate: string;
+  startTime: string | null;
+  durationMinutes: number;
+  deliveryMode: "offline" | "online";
+  meetingUrl: string | null;
+  subjectCodes: string[];
+}
+
 export async function fetchDashboardData(
   supabase: SupabaseClient,
   userId: string
@@ -50,15 +68,20 @@ export async function fetchDashboardData(
   primaryStudentId: string | undefined;
   studentsCount: number;
   draftReports: ReportRow[];
+  templates: SubjectTemplateRow[];
+  existingStudentCodes: string[];
+  upcomingSessions: UpcomingSessionItem[];
 }> {
   const [
     { data: students },
     { data: subjects },
+    { data: templatesData },
     { data: plans },
     { data: phases },
     { data: sessions },
     { data: sessionSubjects },
     { data: assessments },
+    { data: assignmentsData },
   ] = await Promise.all([
     supabase
       .from("students")
@@ -70,6 +93,11 @@ export async function fetchDashboardData(
       .select("*")
       .eq("owner_id", userId)
       .order("created_at", { ascending: true }),
+    supabase
+      .from("subject_templates")
+      .select("*")
+      .eq("owner_id", userId)
+      .order("code", { ascending: true }),
     supabase.from("plans").select("*").eq("owner_id", userId),
     supabase
       .from("plan_phases")
@@ -88,6 +116,11 @@ export async function fetchDashboardData(
       .select("*")
       .eq("owner_id", userId)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("assignments")
+      .select("id, student_id, subject_id, status")
+      .eq("owner_id", userId)
+      .eq("status", "assigned"),
   ]);
 
   const studentRows = (students ?? []) as StudentRow[];
@@ -114,11 +147,57 @@ export async function fetchDashboardData(
   const sessionRows = (sessions ?? []) as SessionRow[];
   const sessionSubRows = (sessionSubjects ?? []) as SessionSubjectRow[];
   const assessmentRows = (assessments ?? []) as AssessmentRow[];
+  const pendingAssignmentRows = (assignmentsData ?? []) as Array<{
+    id: string;
+    student_id: string;
+    subject_id: string | null;
+    status: string;
+  }>;
+  const templateRows = (templatesData ?? []) as SubjectTemplateRow[];
 
   const studentMap = new Map(studentRows.map((s) => [s.id, s]));
+  const subjectById = new Map(subjectRows.map((s) => [s.id, s]));
   const planBySubject = new Map(planRows.map((p) => [p.subject_id, p]));
   const sessionMap = new Map(sessionRows.map((s) => [s.id, s]));
   const todayIso = getTodayIsoDateVN();
+  const horizonIso = shiftIsoDate(todayIso, 2);
+
+  const upcomingSessions: UpcomingSessionItem[] = sessionRows
+    .filter(
+      (s) =>
+        s.status !== "cancelled" &&
+        s.status !== "completed" &&
+        s.session_date >= todayIso &&
+        s.session_date <= horizonIso
+    )
+    .sort((a, b) => {
+      const dateCmp = a.session_date.localeCompare(b.session_date);
+      if (dateCmp !== 0) return dateCmp;
+      return (a.start_time ?? "23:59").localeCompare(b.start_time ?? "23:59");
+    })
+    .flatMap((sess) => {
+      const st = studentMap.get(sess.student_id);
+      if (!st) return [];
+      const codes = sessionSubRows
+        .filter((ss) => ss.session_id === sess.id)
+        .map((ss) => subjectById.get(ss.subject_id)?.code)
+        .filter((c): c is string => Boolean(c));
+      return [
+        {
+          sessionId: sess.id,
+          studentId: st.id,
+          studentCode: st.student_code,
+          studentName: st.full_name,
+          sessionNumber: sess.session_number,
+          sessionDate: sess.session_date,
+          startTime: sess.start_time,
+          durationMinutes: sess.duration_minutes,
+          deliveryMode: sess.delivery_mode,
+          meetingUrl: sess.meeting_url,
+          subjectCodes: codes,
+        },
+      ];
+    });
 
   const rows: DashboardRowData[] = subjectRows.flatMap((subject) => {
     const student = studentMap.get(subject.student_id);
@@ -200,6 +279,12 @@ export async function fetchDashboardData(
       ? currentPhase.expected_skills || currentPhase.expected_vocab || "Theo lộ trình"
       : student.target_level ?? "Chưa có Plan";
 
+    const pendingHomeworkCount = pendingAssignmentRows.filter(
+      (a) =>
+        a.student_id === student.id &&
+        (a.subject_id === subject.id || a.subject_id === null)
+    ).length;
+
     return [
       {
         subjectId: subject.id,
@@ -219,7 +304,7 @@ export async function fetchDashboardData(
         diffTone: comparison.overallTone,
         alertCount: comparison.alerts.length,
         hasIntakeApproved: Boolean(approvedIntake),
-        pendingHomeworkCount: 0,
+        pendingHomeworkCount,
         draftCount,
         latestDraftSessionId: draftAssessments[0]?.session_id ?? null,
       },
@@ -231,6 +316,9 @@ export async function fetchDashboardData(
     primaryStudentId: studentRows[0]?.id,
     studentsCount: studentRows.length,
     draftReports,
+    templates: templateRows,
+    existingStudentCodes: studentRows.map((s) => s.student_code),
+    upcomingSessions,
   };
 }
 
@@ -251,6 +339,10 @@ export async function fetchStudentDetailData(
     { data: notes },
     { data: submissions },
     { data: reports },
+    { data: assignments },
+    { data: vocabCards },
+    { data: examUsages },
+    { data: exams },
   ] = await Promise.all([
     supabase
       .from("students")
@@ -267,7 +359,8 @@ export async function fetchStudentDetailData(
     supabase
       .from("subject_templates")
       .select("*")
-      .eq("owner_id", userId),
+      .eq("owner_id", userId)
+      .order("code", { ascending: true }),
     supabase
       .from("sessions")
       .select("*")
@@ -301,6 +394,32 @@ export async function fetchStudentDetailData(
       .eq("student_id", studentId)
       .eq("owner_id", userId)
       .order("phase_number", { ascending: false }),
+    supabase
+      .from("assignments")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .order("due_date", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("vocab_cards")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .order("fsrs_due", { ascending: true }),
+    supabase
+      .from("exam_usages")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .order("assigned_date", { ascending: false }),
+    supabase
+      .from("exams")
+      .select(
+        "id, owner_id, title, file_type, storage_path, file_name, mime_type, file_size_bytes, exam_type, skill, question_type, topic, cefr_level, duration_minutes, has_answer_key, notes, ai_suggested_labels, label_status, created_at, updated_at"
+      )
+      .eq("owner_id", userId)
+      .order("created_at", { ascending: false }),
   ]);
 
   if (!student) return null;
@@ -343,6 +462,10 @@ export async function fetchStudentDetailData(
       session_id: string;
     }>,
     reports: (reports ?? []) as ReportRow[],
+    assignments: (assignments ?? []) as AssignmentRow[],
+    vocabCards: (vocabCards ?? []) as VocabCardRow[],
+    examUsages: (examUsages ?? []) as ExamUsageRow[],
+    exams: (exams ?? []) as ExamRow[],
   };
 }
 
@@ -398,6 +521,10 @@ export async function fetchSessionWorkspaceData(
     { data: notes },
     { data: submissions },
     { data: assessments },
+    { data: assignments },
+    { data: examUsages },
+    { data: exams },
+    { data: vocabCards },
   ] = await Promise.all([
     supabase
       .from("students")
@@ -441,9 +568,38 @@ export async function fetchSessionWorkspaceData(
       .eq("session_id", sessionId)
       .eq("owner_id", userId)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("assignments")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .order("due_date", { ascending: true, nullsFirst: false })
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("exam_usages")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .order("assigned_date", { ascending: false }),
+    supabase
+      .from("exams")
+      .select(
+        "id, owner_id, title, file_type, storage_path, file_name, mime_type, file_size_bytes, exam_type, skill, question_type, topic, cefr_level, duration_minutes, has_answer_key, notes, ai_suggested_labels, label_status, created_at, updated_at"
+      )
+      .eq("owner_id", userId)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("vocab_cards")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .order("fsrs_due", { ascending: true }),
   ]);
 
   if (!student || !session) return null;
+
+  const allStudentAssignments = (assignments ?? []) as AssignmentRow[];
+  const allStudentExamUsages = (examUsages ?? []) as ExamUsageRow[];
 
   return {
     student: student as StudentRow,
@@ -453,5 +609,19 @@ export async function fetchSessionWorkspaceData(
     notes: (notes ?? []) as NoteRow[],
     submissions: (submissions ?? []) as SubmissionRow[],
     assessments: (assessments ?? []) as AssessmentRow[],
+    pendingAssignments: allStudentAssignments.filter(
+      (a) =>
+        a.status === "assigned" ||
+        (a.status === "missed" && a.session_id !== sessionId)
+    ),
+    sessionAssignments: allStudentAssignments.filter(
+      (a) => a.session_id === sessionId
+    ),
+    sessionExamUsages: allStudentExamUsages.filter(
+      (u) => u.session_id === sessionId
+    ),
+    studentExamUsages: allStudentExamUsages,
+    exams: (exams ?? []) as ExamRow[],
+    vocabCards: (vocabCards ?? []) as VocabCardRow[],
   };
 }

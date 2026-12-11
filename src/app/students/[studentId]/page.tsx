@@ -9,12 +9,15 @@ import {
   FileText,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { AssignmentsPanel } from "@/components/homework/assignments-panel";
 import { AdjustmentSuggestionsCard } from "@/components/intake/adjustment-suggestions-card";
 import { ExpectedActualTable } from "@/components/plan/expected-actual-table";
 import { PlanPhaseTable } from "@/components/plan/plan-phase-table";
 import { ReportsTabPanel } from "@/components/reports/reports-tab-panel";
+import { AddSubjectDialog } from "@/components/students/add-subject-dialog";
 import { CreateSessionButton } from "@/components/students/create-session-button";
 import { DeleteStudentDialog } from "@/components/students/delete-student-dialog";
+import { VocabFsrsPanel } from "@/components/vocab/vocab-fsrs-panel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -68,6 +71,8 @@ async function StudentDetailContent({
     noteCountsBySession,
     submissionCountsBySession,
     reports,
+    assignments,
+    vocabCards,
   } = detail;
 
   const todayIso = getTodayIsoDateVN();
@@ -212,6 +217,18 @@ async function StudentDetailContent({
               className="min-h-9 cursor-pointer px-3"
             >
               Buổi học ({sessions.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="homework"
+              className="min-h-9 cursor-pointer px-3"
+            >
+              Bài về nhà ({assignments.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="vocab"
+              className="min-h-9 cursor-pointer px-3"
+            >
+              Từ vựng ({vocabCards.length})
             </TabsTrigger>
             <TabsTrigger
               value="reports"
@@ -404,6 +421,17 @@ async function StudentDetailContent({
 
           {/* Tab 4: Môn học & Template tham số */}
           <TabsContent value="subjects" className="mt-4 flex flex-col gap-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm text-muted-foreground">
+                Mỗi môn học gắn một template tham số đánh giá và lộ trình riêng.
+              </p>
+              <AddSubjectDialog
+                studentId={student.id}
+                existingSubjectCodes={subjects.map((s) => s.code)}
+                templates={templates}
+              />
+            </div>
+
             {subjects.map((subject) => {
               const template = subject.template_id
                 ? templateMap.get(subject.template_id)
@@ -412,10 +440,16 @@ async function StudentDetailContent({
               const subjectPhases = plan
                 ? phases.filter((p) => p.plan_id === plan.id)
                 : [];
-              const parameters = [
+              const combinedParams = [
                 ...(template?.parameters ?? []),
                 ...(subject.custom_parameters ?? []),
               ];
+              const seenParamKeys = new Set<string>();
+              const parameters = combinedParams.filter((p) => {
+                if (seenParamKeys.has(p.key)) return false;
+                seenParamKeys.add(p.key);
+                return true;
+              });
 
               return (
                 <Card key={subject.id}>
@@ -643,6 +677,22 @@ async function StudentDetailContent({
                 <AdjustmentSuggestionsCard suggestions={suggestions} />
               </>
             )}
+          </TabsContent>
+
+          <TabsContent value="homework" className="mt-4">
+            <AssignmentsPanel
+              studentId={student.id}
+              subjects={subjects}
+              assignments={assignments}
+            />
+          </TabsContent>
+
+          <TabsContent value="vocab" className="mt-4">
+            <VocabFsrsPanel
+              studentId={student.id}
+              subjects={subjects}
+              cards={vocabCards}
+            />
           </TabsContent>
 
           <TabsContent value="reports" className="mt-4">

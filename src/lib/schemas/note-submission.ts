@@ -31,13 +31,51 @@ export const createSessionSchema = z.object({
   studentId: z.string().uuid(),
   sessionType: z.enum(["intake", "regular", "review"]).default("regular"),
   sessionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z
+    .string()
+    .trim()
+    .refine(
+      (value) =>
+        value === "" || /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value),
+      "Giờ học phải đúng định dạng HH:MM (ví dụ 19:00)."
+    )
+    .optional(),
   durationMinutes: z.number().int().min(15).max(300).default(120),
   deliveryMode: z.enum(["offline", "online"]).default("offline"),
   meetingUrl: z.string().trim().max(500).optional(),
+  status: z
+    .enum(["scheduled", "in_progress", "completed", "cancelled"])
+    .default("in_progress"),
   subjectIds: z.array(z.string().uuid()).min(1, "Chọn ít nhất 1 môn học."),
 });
 
 export type CreateSessionInput = z.infer<typeof createSessionSchema>;
+
+export const updateSessionScheduleSchema = z.object({
+  sessionId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  sessionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  startTime: z
+    .string()
+    .trim()
+    .refine(
+      (value) =>
+        value === "" || /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value),
+      "Giờ học phải đúng định dạng HH:MM (ví dụ 19:00)."
+    )
+    .optional(),
+  durationMinutes: z.number().int().min(15).max(300),
+  deliveryMode: z.enum(["offline", "online"]),
+  meetingUrl: z.string().trim().max(500).optional(),
+  status: z.enum(["scheduled", "in_progress", "completed", "cancelled"]),
+});
+
+export const updateSessionAgendaSchema = z.object({
+  sessionId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  completedSections: z.array(z.string().min(1).max(40)),
+  activeSectionId: z.string().min(1).max(40).nullable().optional(),
+});
 
 export const createNoteSchema = z.object({
   sessionId: z.string().uuid(),

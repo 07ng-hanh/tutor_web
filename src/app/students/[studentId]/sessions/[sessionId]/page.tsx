@@ -1,8 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, Play, Video } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { SessionExamsCard } from "@/components/exams/session-exams-card";
+import { PendingHomeworkBanner } from "@/components/homework/pending-homework-banner";
 import { GenerateFeedbackCard } from "@/components/sessions/generate-feedback-card";
 import { NotesList } from "@/components/sessions/notes-list";
 import { RawNoteForm } from "@/components/sessions/raw-note-form";
@@ -42,6 +44,10 @@ async function SessionWorkspaceContent({
     notes,
     submissions,
     assessments,
+    pendingAssignments,
+    exams,
+    sessionExamUsages,
+    studentExamUsages,
   } = data;
 
   const activeSubjectIds = new Set(sessionSubjects.map((ss) => ss.subject_id));
@@ -103,16 +109,42 @@ async function SessionWorkspaceContent({
             </p>
           </div>
 
-          {session.session_type === "intake" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {session.delivery_mode === "online" && session.meeting_url ? (
+              <a
+                href={session.meeting_url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                <Video className="size-4 text-primary" aria-hidden="true" />
+                Mở link họp
+              </a>
+            ) : null}
             <Link
-              href={`/students/${student.id}/intake`}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+              href={`/students/${student.id}/sessions/${session.id}/live`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
             >
-              <ClipboardCheck className="size-4 text-primary" aria-hidden="true" />
-              Mở form đánh giá đầu vào
+              <Play className="size-4" aria-hidden="true" />
+              Chế độ buổi học (120 phút)
             </Link>
-          ) : null}
+            {session.session_type === "intake" ? (
+              <Link
+                href={`/students/${student.id}/intake`}
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                <ClipboardCheck className="size-4 text-primary" aria-hidden="true" />
+                Mở form đánh giá đầu vào
+              </Link>
+            ) : null}
+          </div>
         </div>
+
+        <PendingHomeworkBanner
+          studentId={student.id}
+          assignments={pendingAssignments}
+          subjects={subjects}
+        />
 
         <GenerateFeedbackCard
           studentId={student.id}
@@ -131,6 +163,15 @@ async function SessionWorkspaceContent({
           sessionId={session.id}
           initialSummary={session.zalo_summary}
           suggestedTemplate={suggestedZalo}
+        />
+
+        <SessionExamsCard
+          studentId={student.id}
+          sessionId={session.id}
+          subjects={availableSubjects}
+          exams={exams}
+          sessionExamUsages={sessionExamUsages}
+          studentExamUsages={studentExamUsages}
         />
 
         <div className="grid gap-5 lg:grid-cols-2">

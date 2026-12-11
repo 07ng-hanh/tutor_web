@@ -88,6 +88,7 @@ export interface SessionRow {
   session_number: number;
   session_type: "intake" | "regular" | "review";
   session_date: string;
+  start_time: string | null;
   phase_number: number | null;
   week_number: number | null;
   duration_minutes: number;
@@ -95,6 +96,98 @@ export interface SessionRow {
   meeting_url: string | null;
   status: "scheduled" | "in_progress" | "completed" | "cancelled";
   zalo_summary: string | null;
+  agenda_state: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AssignmentStatus = "assigned" | "submitted" | "graded" | "missed";
+
+export interface AssignmentRow {
+  id: string;
+  owner_id: string;
+  student_id: string;
+  subject_id: string | null;
+  session_id: string | null;
+  title: string;
+  description: string | null;
+  assigned_date: string;
+  due_date: string | null;
+  status: AssignmentStatus;
+  submitted_at: string | null;
+  score: number | null;
+  max_score: number | null;
+  feedback_note: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ExamFileType = "pdf" | "image" | "audio";
+export type ExamLabelStatus = "draft" | "approved";
+
+export interface ExamRow {
+  id: string;
+  owner_id: string;
+  title: string;
+  file_type: ExamFileType;
+  storage_path: string;
+  file_name: string;
+  mime_type: string;
+  file_size_bytes: number;
+  exam_type: string;
+  skill: string;
+  question_type: string | null;
+  topic: string | null;
+  cefr_level: string | null;
+  duration_minutes: number | null;
+  has_answer_key: boolean;
+  notes: string | null;
+  ai_suggested_labels: Record<string, unknown> | null;
+  label_status: ExamLabelStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExamUsageRow {
+  id: string;
+  owner_id: string;
+  exam_id: string;
+  student_id: string;
+  session_id: string | null;
+  subject_id: string | null;
+  assigned_date: string;
+  status: "assigned" | "completed";
+  score_correct: number | null;
+  score_total: number | null;
+  duration_minutes: number | null;
+  result_note: string | null;
+  synced_note_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface VocabCardRow {
+  id: string;
+  owner_id: string;
+  student_id: string;
+  subject_id: string | null;
+  session_id: string | null;
+  word: string;
+  meaning_vi: string;
+  part_of_speech: string | null;
+  example_sentence: string | null;
+  topic: string | null;
+  cefr_level: string | null;
+  fsrs_due: string;
+  fsrs_stability: number;
+  fsrs_difficulty: number;
+  fsrs_elapsed_days: number;
+  fsrs_scheduled_days: number;
+  fsrs_learning_steps: number;
+  fsrs_reps: number;
+  fsrs_lapses: number;
+  fsrs_state: number;
+  fsrs_last_review: string | null;
   created_at: string;
   updated_at: string;
 }

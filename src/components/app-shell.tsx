@@ -1,11 +1,19 @@
 import Link from "next/link";
-import { BookOpenCheck, ClipboardEdit, Home, LogOut, Users } from "lucide-react";
+import {
+  BookOpenCheck,
+  CalendarDays,
+  ClipboardEdit,
+  FolderKanban,
+  Home,
+  LogOut,
+  Users,
+} from "lucide-react";
 import { signOutAction } from "@/app/login/actions";
 import { Button } from "@/components/ui/button";
 
 interface AppShellProps {
   ownerEmail: string;
-  activeNav: "dashboard" | "quick-log" | "students";
+  activeNav: "dashboard" | "quick-log" | "students" | "schedule" | "exams";
   primaryStudentId?: string;
   children: React.ReactNode;
 }
@@ -65,6 +73,28 @@ export function AppShell({
                 <Users className="size-4" aria-hidden="true" />
                 Học sinh
               </Link>
+              <Link
+                href="/schedule"
+                className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${
+                  activeNav === "schedule"
+                    ? "bg-accent text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <CalendarDays className="size-4" aria-hidden="true" />
+                Lịch học
+              </Link>
+              <Link
+                href="/exams"
+                className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${
+                  activeNav === "exams"
+                    ? "bg-accent text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <FolderKanban className="size-4" aria-hidden="true" />
+                Kho đề
+              </Link>
             </nav>
           </div>
 
@@ -103,10 +133,10 @@ export function AppShell({
         className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur-xs md:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
       >
-        <div className="grid grid-cols-3">
+        <div className="grid grid-cols-5">
           <Link
             href="/"
-            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-xs font-medium ${
+            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
               activeNav === "dashboard"
                 ? "text-primary"
                 : "text-muted-foreground hover:text-foreground"
@@ -116,8 +146,19 @@ export function AppShell({
             <span>Trang chủ</span>
           </Link>
           <Link
+            href="/schedule"
+            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+              activeNav === "schedule"
+                ? "text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <CalendarDays className="size-5" aria-hidden="true" />
+            <span>Lịch</span>
+          </Link>
+          <Link
             href="/quick-log"
-            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-xs font-medium ${
+            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
               activeNav === "quick-log"
                 ? "text-primary"
                 : "text-muted-foreground hover:text-foreground"
@@ -127,8 +168,19 @@ export function AppShell({
             <span>Ghi nhanh</span>
           </Link>
           <Link
+            href="/exams"
+            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
+              activeNav === "exams"
+                ? "text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <FolderKanban className="size-5" aria-hidden="true" />
+            <span>Kho đề</span>
+          </Link>
+          <Link
             href={studentHref}
-            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-xs font-medium ${
+            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-[11px] font-medium ${
               activeNav === "students"
                 ? "text-primary"
                 : "text-muted-foreground hover:text-foreground"

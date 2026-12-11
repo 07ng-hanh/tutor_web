@@ -4,6 +4,8 @@ import { ClipboardEdit, FileText, PlusCircle } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { DashboardTable } from "@/components/dashboard/dashboard-table";
 import { SeedDemoButton } from "@/components/dashboard/seed-demo-button";
+import { UpcomingSessionReminder } from "@/components/schedule/upcoming-session-reminder";
+import { CreateStudentDialog } from "@/components/students/create-student-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Card,
@@ -17,8 +19,15 @@ import { requireOwner } from "@/lib/supabase/auth";
 
 async function DashboardContent() {
   const { supabase, userId, email } = await requireOwner();
-  const { rows, primaryStudentId, studentsCount, draftReports } =
-    await fetchDashboardData(supabase, userId);
+  const {
+    rows,
+    primaryStudentId,
+    studentsCount,
+    draftReports,
+    templates,
+    existingStudentCodes,
+    upcomingSessions,
+  } = await fetchDashboardData(supabase, userId);
 
   return (
     <AppShell
@@ -38,25 +47,33 @@ async function DashboardContent() {
             </p>
           </div>
 
-          {primaryStudentId ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Link
-                href={`/students/${primaryStudentId}/intake`}
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-              >
-                <PlusCircle className="size-4 text-primary" aria-hidden="true" />
-                Đánh giá đầu vào
-              </Link>
-              <Link
-                href="/quick-log"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-              >
-                <ClipboardEdit className="size-4" aria-hidden="true" />
-                Ghi nhanh buổi học
-              </Link>
-            </div>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <CreateStudentDialog
+              templates={templates}
+              existingStudentCodes={existingStudentCodes}
+            />
+            {primaryStudentId ? (
+              <>
+                <Link
+                  href={`/students/${primaryStudentId}/intake`}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                >
+                  <PlusCircle className="size-4 text-primary" aria-hidden="true" />
+                  Đánh giá đầu vào
+                </Link>
+                <Link
+                  href="/quick-log"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                >
+                  <ClipboardEdit className="size-4" aria-hidden="true" />
+                  Ghi nhanh buổi học
+                </Link>
+              </>
+            ) : null}
+          </div>
         </div>
+
+        <UpcomingSessionReminder sessions={upcomingSessions} />
 
         {draftReports.length > 0 ? (
           <Alert className="border-primary/40 bg-accent/50">
