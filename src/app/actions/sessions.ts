@@ -1,0 +1,425 @@
+"use server";
+
+import crypto from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { derivePhaseFromDate, deriveWeekNumber } from "@/lib/date-utils";
+import {
+  createNoteSchema,
+  createSessionSchema,
+  createSubmissionSchema,
+  requestUploadUrlSchema,
+} from "@/lib/schemas/note-submission";
+import { requireOwnerForAction } from "@/lib/supabase/auth";
+import type { NoteRow, SubmissionRow } from "@/lib/types/database";
+
+function sanitizeStorageFileName(fileName: string): string {
+  const normalized = fileName
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+
+  return normalized.length > 0 ? normalized.slice(0, 120) : "upload-file";
+}
+
+export async function createSessionAction(rawInput: unknown): Promise<{
+  ok: boolean;
+  sessionId?: string;
+  error?: string;
+}> {
+  try {
+    const parsed = createSessionSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Dữ liệu buổi học không hợp lệ.",
+      };
+    }
+
+    const input = parsed.data;
+    const { supabase, userId } = await requireOwnerForAction();
+
+    const [{ data: student }, { data: existingSessions }, { data: subjects }] =
+      await Promise.all([
+        supabase
+          .from("students")
+          .select("id, start_date")
+          .eq("id", input.studentId)
+          .eq("owner_id", userId)
+          .maybeSingle(),
+        supabase
+          .from("sessions")
+          .select("session_number")
+          .eq("student_id", input.studentId)
+          .eq("owner_id", userId)
+          .order("session_number", { ascending: false })
+          .limit(1),
+        supabase
+          .from("subjects")
+          .select("id")
+          .eq("student_id", input.studentId)
+          .eq("owner_id", userId)
+          .in("id", input.subjectIds),
+      ]);
+
+    if (!student) {
+      return { ok: false, error: "Không tìm thấy học sinh." };
+    }
+    if (!subjects || subjects.length === 0) {
+      return { ok: false, error: "Môn học được chọn không hợp lệ." };
+    }
+
+    const firstSubjectId = subjects[0]?.id;
+    let phaseNumber: number | null = null;
+    if (firstSubjectId) {
+      const { data: plan } = await supabase
+        .from("plans")
+        .select("id")
+        .eq("subject_id", firstSubjectId)
+        .eq("owner_id", userId)
+        .maybeSingle();
+
+      if (plan) {
+        const { data: phases } = await supabase
+          .from("plan_phases")
+          .select("phase_number, start_date, end_date, name")
+          .eq("plan_id", plan.id)
+          .eq("owner_id", userId);
+
+        if (phases) {
+          phaseNumber = derivePhaseFromDate(input.sessionDate, phases).phaseNumber;
+        }
+      }
+    }
+
+    const nextNumber = (existingSessions?.[0]?.session_number ?? 0) + 1;
+    const weekNumber = deriveWeekNumber(input.sessionDate, student.start_date);
+
+    const { data: created, error: insertError } = await supabase
+      .from("sessions")
+      .insert({
+        owner_id: userId,
+        student_id: student.id,
+        session_number: nextNumber,
+        session_type: input.sessionType,
+        session_date: input.sessionDate,
+        phase_number: phaseNumber,
+        week_number: weekNumber,
+        duration_minutes: input.durationMinutes,
+        delivery_mode: input.deliveryMode,
+        meeting_url: input.meetingUrl || null,
+        status: "in_progress",
+      })
+      .select("id")
+      .single();
+
+    if (insertError || !created) {
+      return {
+        ok: false,
+        error: `Không tạo được buổi học: ${insertError?.message ?? ""}`,
+      };
+    }
+
+    const links = subjects.map((s) => ({
+      session_id: created.id,
+      subject_id: s.id,
+      owner_id: userId,
+    }));
+
+    await supabase.from("session_subjects").upsert(links, {
+      onConflict: "session_id,subject_id",
+    });
+
+    revalidatePath("/");
+    revalidatePath(`/students/${student.id}`);
+    revalidatePath("/quick-log");
+
+    return { ok: true, sessionId: created.id };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi tạo buổi học mới.",
+    };
+  }
+}
+
+export async function createNoteAction(rawInput: unknown): Promise<{
+  ok: boolean;
+  note?: NoteRow;
+  error?: string;
+}> {
+  try {
+    const parsed = createNoteSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Ghi chú không hợp lệ.",
+      };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
+
+    const { data: note, error } = await supabase
+      .from("notes")
+      .insert({
+        owner_id: userId,
+        session_id: input.sessionId,
+        student_id: input.studentId,
+        subject_id: input.subjectId,
+        category: input.category,
+        content: input.content,
+      })
+      .select("*")
+      .single();
+
+    if (error || !note) {
+      return {
+        ok: false,
+        error: `Không lưu được ghi chú: ${error?.message ?? ""}`,
+      };
+    }
+
+    revalidatePath(`/students/${input.studentId}`);
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    return { ok: true, note: note as NoteRow };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi lưu ghi chú.",
+    };
+  }
+}
+
+export async function deleteNoteAction(input: {
+  noteId: string;
+  studentId: string;
+  sessionId: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { supabase, userId } = await requireOwnerForAction();
+    const { error } = await supabase
+      .from("notes")
+      .delete()
+      .eq("id", input.noteId)
+      .eq("owner_id", userId);
+
+    if (error) {
+      return { ok: false, error: `Không xóa được ghi chú: ${error.message}` };
+    }
+
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi xóa ghi chú.",
+    };
+  }
+}
+
+export async function requestSubmissionUploadUrlAction(
+  rawInput: unknown
+): Promise<{
+  ok: boolean;
+  path?: string;
+  token?: string;
+  signedUrl?: string;
+  error?: string;
+}> {
+  try {
+    const parsed = requestUploadUrlSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Tệp không hợp lệ.",
+      };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const { studentId, sessionId, fileName } = parsed.data;
+
+    // Verify student & session belong to owner
+    const { data: session } = await supabase
+      .from("sessions")
+      .select("id")
+      .eq("id", sessionId)
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .maybeSingle();
+
+    if (!session) {
+      return { ok: false, error: "Buổi học không hợp lệ." };
+    }
+
+    const safeName = sanitizeStorageFileName(fileName);
+    const objectPath = `${userId}/${studentId}/${sessionId}/${crypto.randomUUID()}-${safeName}`;
+
+    const { data, error } = await supabase.storage
+      .from("tutor-files")
+      .createSignedUploadUrl(objectPath);
+
+    if (error || !data) {
+      return {
+        ok: false,
+        error: `Không tạo được link upload Storage: ${error?.message ?? ""}`,
+      };
+    }
+
+    return {
+      ok: true,
+      path: data.path,
+      token: data.token,
+      signedUrl: data.signedUrl,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi tạo link tải lên.",
+    };
+  }
+}
+
+export async function createSubmissionAction(rawInput: unknown): Promise<{
+  ok: boolean;
+  submission?: SubmissionRow;
+  error?: string;
+}> {
+  try {
+    const parsed = createSubmissionSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Dữ liệu bài làm không hợp lệ.",
+      };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
+
+    if (input.storagePath) {
+      const expectedPrefix = `${userId}/${input.studentId}/`;
+      if (!input.storagePath.startsWith(expectedPrefix)) {
+        return {
+          ok: false,
+          error: "Đường dẫn file Storage không thuộc học sinh này.",
+        };
+      }
+    }
+
+    const { data: submission, error } = await supabase
+      .from("submissions")
+      .insert({
+        owner_id: userId,
+        session_id: input.sessionId,
+        student_id: input.studentId,
+        subject_id: input.subjectId,
+        title: input.title,
+        submission_type: input.submissionType,
+        text_content: input.textContent ?? null,
+        storage_path: input.storagePath ?? null,
+        file_name: input.fileName ?? null,
+        mime_type: input.mimeType ?? null,
+        file_size_bytes: input.fileSizeBytes ?? null,
+      })
+      .select("*")
+      .single();
+
+    if (error || !submission) {
+      return {
+        ok: false,
+        error: `Không lưu được bài làm: ${error?.message ?? ""}`,
+      };
+    }
+
+    revalidatePath(`/students/${input.studentId}`);
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    return { ok: true, submission: submission as SubmissionRow };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi lưu bài làm.",
+    };
+  }
+}
+
+export async function getSubmissionSignedUrlAction(
+  submissionId: string
+): Promise<{ ok: boolean; url?: string; error?: string }> {
+  try {
+    const { supabase, userId } = await requireOwnerForAction();
+
+    const { data: sub, error: fetchErr } = await supabase
+      .from("submissions")
+      .select("storage_path")
+      .eq("id", submissionId)
+      .eq("owner_id", userId)
+      .maybeSingle();
+
+    if (fetchErr || !sub?.storage_path) {
+      return { ok: false, error: "Không tìm thấy tệp bài làm." };
+    }
+
+    const { data, error } = await supabase.storage
+      .from("tutor-files")
+      .createSignedUrl(sub.storage_path, 300);
+
+    if (error || !data?.signedUrl) {
+      return {
+        ok: false,
+        error: `Không tạo được link xem file: ${error?.message ?? ""}`,
+      };
+    }
+
+    return { ok: true, url: data.signedUrl };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi mở file bài làm.",
+    };
+  }
+}
+
+export async function deleteSubmissionAction(input: {
+  submissionId: string;
+  studentId: string;
+  sessionId: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { supabase, userId } = await requireOwnerForAction();
+
+    const { data: sub } = await supabase
+      .from("submissions")
+      .select("id, storage_path")
+      .eq("id", input.submissionId)
+      .eq("owner_id", userId)
+      .maybeSingle();
+
+    if (!sub) {
+      return { ok: false, error: "Không tìm thấy bài làm cần xóa." };
+    }
+
+    if (sub.storage_path) {
+      await supabase.storage.from("tutor-files").remove([sub.storage_path]);
+    }
+
+    const { error } = await supabase
+      .from("submissions")
+      .delete()
+      .eq("id", sub.id)
+      .eq("owner_id", userId);
+
+    if (error) {
+      return { ok: false, error: `Không xóa được bài làm: ${error.message}` };
+    }
+
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi xóa bài làm.",
+    };
+  }
+}

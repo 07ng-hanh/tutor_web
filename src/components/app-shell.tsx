@@ -1,0 +1,144 @@
+import Link from "next/link";
+import { BookOpenCheck, ClipboardEdit, Home, LogOut, Users } from "lucide-react";
+import { signOutAction } from "@/app/login/actions";
+import { Button } from "@/components/ui/button";
+
+interface AppShellProps {
+  ownerEmail: string;
+  activeNav: "dashboard" | "quick-log" | "students";
+  primaryStudentId?: string;
+  children: React.ReactNode;
+}
+
+export function AppShell({
+  ownerEmail,
+  activeNav,
+  primaryStudentId,
+  children,
+}: AppShellProps) {
+  const studentHref = primaryStudentId ? `/students/${primaryStudentId}` : "/";
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-background">
+      <header className="sticky top-0 z-30 border-b bg-card/95 backdrop-blur-xs">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-3 px-4">
+          <div className="flex items-center gap-6">
+            <Link
+              href="/"
+              className="flex items-center gap-2 font-semibold text-foreground transition-colors hover:text-primary"
+            >
+              <BookOpenCheck className="size-5 text-primary" aria-hidden="true" />
+              <span className="text-sm sm:text-base">Gia sư 1-1</span>
+            </Link>
+
+            <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 md:flex">
+              <Link
+                href="/"
+                className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${
+                  activeNav === "dashboard"
+                    ? "bg-accent text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <Home className="size-4" aria-hidden="true" />
+                Trang chủ
+              </Link>
+              <Link
+                href="/quick-log"
+                className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${
+                  activeNav === "quick-log"
+                    ? "bg-accent text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <ClipboardEdit className="size-4" aria-hidden="true" />
+                Ghi nhanh buổi
+              </Link>
+              <Link
+                href={studentHref}
+                className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${
+                  activeNav === "students"
+                    ? "bg-accent text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <Users className="size-4" aria-hidden="true" />
+                Học sinh
+              </Link>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span
+              className="hidden max-w-48 truncate text-xs text-muted-foreground sm:inline"
+              title={ownerEmail}
+            >
+              {ownerEmail}
+            </span>
+            <form action={signOutAction}>
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                className="min-h-9 cursor-pointer"
+              >
+                <LogOut data-icon="inline-start" aria-hidden="true" />
+                <span className="hidden sm:inline">Đăng xuất</span>
+                <span className="sm:hidden">Thoát</span>
+              </Button>
+            </form>
+          </div>
+        </div>
+      </header>
+
+      <main
+        id="main-content"
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 pb-24 md:py-7 md:pb-10"
+      >
+        {children}
+      </main>
+
+      <nav
+        aria-label="Điều hướng di động"
+        className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 backdrop-blur-xs md:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+      >
+        <div className="grid grid-cols-3">
+          <Link
+            href="/"
+            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-xs font-medium ${
+              activeNav === "dashboard"
+                ? "text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Home className="size-5" aria-hidden="true" />
+            <span>Trang chủ</span>
+          </Link>
+          <Link
+            href="/quick-log"
+            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-xs font-medium ${
+              activeNav === "quick-log"
+                ? "text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <ClipboardEdit className="size-5" aria-hidden="true" />
+            <span>Ghi nhanh</span>
+          </Link>
+          <Link
+            href={studentHref}
+            className={`flex min-h-13 flex-col items-center justify-center gap-1 text-xs font-medium ${
+              activeNav === "students"
+                ? "text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Users className="size-5" aria-hidden="true" />
+            <span>Học sinh</span>
+          </Link>
+        </div>
+      </nav>
+    </div>
+  );
+}
