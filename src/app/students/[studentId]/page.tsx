@@ -6,11 +6,13 @@ import {
   CheckSquare,
   ClipboardCheck,
   FileEdit,
+  FileText,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { AdjustmentSuggestionsCard } from "@/components/intake/adjustment-suggestions-card";
 import { ExpectedActualTable } from "@/components/plan/expected-actual-table";
 import { PlanPhaseTable } from "@/components/plan/plan-phase-table";
+import { ReportsTabPanel } from "@/components/reports/reports-tab-panel";
 import { CreateSessionButton } from "@/components/students/create-session-button";
 import { DeleteStudentDialog } from "@/components/students/delete-student-dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -65,6 +67,7 @@ async function StudentDetailContent({
     assessments,
     noteCountsBySession,
     submissionCountsBySession,
+    reports,
   } = detail;
 
   const todayIso = getTodayIsoDateVN();
@@ -73,6 +76,7 @@ async function StudentDetailContent({
 
   const pendingDrafts = assessments.filter((a) => a.status === "draft");
   const latestDraftSessionId = pendingDrafts[0]?.session_id ?? null;
+  const draftReports = reports.filter((r) => r.status === "draft");
 
   const eslSubject = subjects.find((s) => s.code === "ESL");
   const aeasSubject = subjects.find((s) => s.code === "AEAS");
@@ -171,6 +175,27 @@ async function StudentDetailContent({
           </Alert>
         ) : null}
 
+        {draftReports.length > 0 && draftReports[0] ? (
+          <Alert className="border-primary/40 bg-accent/50">
+            <FileText aria-hidden="true" />
+            <AlertTitle>
+              Có {draftReports.length} báo cáo 2 tuần (bản nháp) chờ hoàn tất
+            </AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Giai đoạn {draftReports[0].period_label} đã kết thúc. Mở trình
+                soạn A4 để rà soát và xuất PNG/PDF gửi phụ huynh.
+              </span>
+              <Link
+                href={`/students/${student.id}/reports/${draftReports[0].id}`}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              >
+                Mở báo cáo A4
+              </Link>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
         <Tabs defaultValue="plan">
           <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
             <TabsTrigger value="plan" className="min-h-9 cursor-pointer px-3">
@@ -187,6 +212,12 @@ async function StudentDetailContent({
               className="min-h-9 cursor-pointer px-3"
             >
               Buổi học ({sessions.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="reports"
+              className="min-h-9 cursor-pointer px-3"
+            >
+              Báo cáo ({reports.length})
             </TabsTrigger>
             <TabsTrigger
               value="subjects"
@@ -612,6 +643,15 @@ async function StudentDetailContent({
                 <AdjustmentSuggestionsCard suggestions={suggestions} />
               </>
             )}
+          </TabsContent>
+
+          <TabsContent value="reports" className="mt-4">
+            <ReportsTabPanel
+              studentId={student.id}
+              reports={reports}
+              phases={phases}
+              subjectCodes={subjects.map((s) => s.code)}
+            />
           </TabsContent>
         </Tabs>
 

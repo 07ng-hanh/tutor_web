@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ClipboardEdit, PlusCircle } from "lucide-react";
+import { ClipboardEdit, FileText, PlusCircle } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { DashboardTable } from "@/components/dashboard/dashboard-table";
 import { SeedDemoButton } from "@/components/dashboard/seed-demo-button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Card,
   CardContent,
@@ -16,10 +17,8 @@ import { requireOwner } from "@/lib/supabase/auth";
 
 async function DashboardContent() {
   const { supabase, userId, email } = await requireOwner();
-  const { rows, primaryStudentId, studentsCount } = await fetchDashboardData(
-    supabase,
-    userId
-  );
+  const { rows, primaryStudentId, studentsCount, draftReports } =
+    await fetchDashboardData(supabase, userId);
 
   return (
     <AppShell
@@ -58,6 +57,33 @@ async function DashboardContent() {
             </div>
           ) : null}
         </div>
+
+        {draftReports.length > 0 ? (
+          <Alert className="border-primary/40 bg-accent/50">
+            <FileText aria-hidden="true" />
+            <AlertTitle>
+              Có {draftReports.length} báo cáo 2 tuần (bản nháp) vừa sẵn sàng
+            </AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Báo cáo tự động sinh khi kết thúc phase (
+                {draftReports[0]?.period_label ?? "giai đoạn vừa qua"}) để bạn
+                rà soát và xuất PNG/PDF gửi phụ huynh.
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {draftReports.slice(0, 2).map((rep) => (
+                  <Link
+                    key={rep.id}
+                    href={`/students/${rep.student_id}/reports/${rep.id}`}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                  >
+                    Mở {rep.period_label}
+                  </Link>
+                ))}
+              </div>
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
         {studentsCount === 0 ? (
           <Card>

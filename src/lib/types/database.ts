@@ -94,6 +94,21 @@ export interface SessionRow {
   delivery_mode: "offline" | "online";
   meeting_url: string | null;
   status: "scheduled" | "in_progress" | "completed" | "cancelled";
+  zalo_summary: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReportRow {
+  id: string;
+  owner_id: string;
+  student_id: string;
+  phase_number: number;
+  period_label: string;
+  include_subject_codes: string[];
+  status: "draft" | "finalized";
+  content: Record<string, unknown>;
+  zalo_summary: string | null;
   created_at: string;
   updated_at: string;
 }

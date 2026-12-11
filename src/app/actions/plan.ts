@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { ensureEndedPhaseDraftReports } from "@/lib/reports/auto-draft";
 import {
   planPhaseStatusSchema,
   updatePlanPhaseSchema,
@@ -48,6 +49,7 @@ export async function updatePlanPhaseAction(
       };
     }
 
+    await ensureEndedPhaseDraftReports(supabase, userId, input.studentId);
     revalidatePath("/");
     revalidatePath(`/students/${input.studentId}`);
     return { ok: true };
@@ -87,6 +89,7 @@ export async function updatePlanPhaseStatusAction(
       return { ok: false, error: `Không đổi được trạng thái: ${error.message}` };
     }
 
+    await ensureEndedPhaseDraftReports(supabase, userId, studentId);
     revalidatePath("/");
     revalidatePath(`/students/${studentId}`);
     return { ok: true };

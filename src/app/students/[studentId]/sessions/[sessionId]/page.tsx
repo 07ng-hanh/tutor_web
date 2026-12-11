@@ -8,11 +8,13 @@ import { NotesList } from "@/components/sessions/notes-list";
 import { RawNoteForm } from "@/components/sessions/raw-note-form";
 import { SubmissionUploadPanel } from "@/components/sessions/submission-upload-panel";
 import { SubmissionsList } from "@/components/sessions/submissions-list";
+import { ZaloSummaryCard } from "@/components/sessions/zalo-summary-card";
 import { Badge } from "@/components/ui/badge";
 import { formatIsoDateVN } from "@/lib/date-utils";
 import { isGeminiConfigured } from "@/lib/env";
 import { fetchSessionWorkspaceData } from "@/lib/queries/tutor-data";
 import { requireOwner } from "@/lib/supabase/auth";
+import { buildZaloSessionSummary } from "@/lib/zalo-summary";
 
 async function SessionWorkspaceContent({
   params,
@@ -55,6 +57,16 @@ async function SessionWorkspaceContent({
   const textSubmissionsCount = submissions.filter(
     (s) => s.submission_type === "text"
   ).length;
+  const approvedAssessments = assessments.filter(
+    (a) => a.status === "approved"
+  );
+  const suggestedZalo = buildZaloSessionSummary({
+    studentName: student.full_name,
+    session,
+    subjects: availableSubjects,
+    notes,
+    approvedAssessments,
+  });
 
   return (
     <AppShell
@@ -112,6 +124,13 @@ async function SessionWorkspaceContent({
           ocrFilesCount={ocrFilesCount}
           textSubmissionsCount={textSubmissionsCount}
           geminiConfigured={isGeminiConfigured()}
+        />
+
+        <ZaloSummaryCard
+          studentId={student.id}
+          sessionId={session.id}
+          initialSummary={session.zalo_summary}
+          suggestedTemplate={suggestedZalo}
         />
 
         <div className="grid gap-5 lg:grid-cols-2">

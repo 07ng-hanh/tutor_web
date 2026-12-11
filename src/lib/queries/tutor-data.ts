@@ -4,11 +4,13 @@ import {
   buildSubjectComparison,
   type DiffTone,
 } from "@/lib/progress-comparison";
+import { ensureEndedPhaseDraftReports } from "@/lib/reports/auto-draft";
 import type {
   AssessmentRow,
   NoteRow,
   PlanPhaseRow,
   PlanRow,
+  ReportRow,
   SessionRow,
   SessionSubjectRow,
   StudentRow,
@@ -47,6 +49,7 @@ export async function fetchDashboardData(
   rows: DashboardRowData[];
   primaryStudentId: string | undefined;
   studentsCount: number;
+  draftReports: ReportRow[];
 }> {
   const [
     { data: students },
@@ -88,6 +91,23 @@ export async function fetchDashboardData(
   ]);
 
   const studentRows = (students ?? []) as StudentRow[];
+  if (studentRows.length > 0) {
+    await Promise.all(
+      studentRows.map((s) =>
+        ensureEndedPhaseDraftReports(supabase, userId, s.id)
+      )
+    );
+  }
+
+  const { data: reportsData } = await supabase
+    .from("reports")
+    .select("*")
+    .eq("owner_id", userId)
+    .order("phase_number", { ascending: false });
+
+  const draftReports = ((reportsData ?? []) as ReportRow[]).filter(
+    (r) => r.status === "draft"
+  );
   const subjectRows = (subjects ?? []) as SubjectRow[];
   const planRows = (plans ?? []) as PlanRow[];
   const phaseRows = (phases ?? []) as PlanPhaseRow[];
@@ -210,6 +230,7 @@ export async function fetchDashboardData(
     rows,
     primaryStudentId: studentRows[0]?.id,
     studentsCount: studentRows.length,
+    draftReports,
   };
 }
 
@@ -218,6 +239,8 @@ export async function fetchStudentDetailData(
   userId: string,
   studentId: string
 ) {
+  await ensureEndedPhaseDraftReports(supabase, userId, studentId);
+
   const [
     { data: student },
     { data: subjects },
@@ -227,6 +250,7 @@ export async function fetchStudentDetailData(
     { data: assessments },
     { data: notes },
     { data: submissions },
+    { data: reports },
   ] = await Promise.all([
     supabase
       .from("students")
@@ -271,6 +295,12 @@ export async function fetchStudentDetailData(
       .select("id, session_id")
       .eq("student_id", studentId)
       .eq("owner_id", userId),
+    supabase
+      .from("reports")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .order("phase_number", { ascending: false }),
   ]);
 
   if (!student) return null;
@@ -312,6 +342,45 @@ export async function fetchStudentDetailData(
       id: string;
       session_id: string;
     }>,
+    reports: (reports ?? []) as ReportRow[],
+  };
+}
+
+export async function fetchReportDetailData(
+  supabase: SupabaseClient,
+  userId: string,
+  studentId: string,
+  reportId: string
+) {
+  const [{ data: report }, { data: student }, { data: subjects }] =
+    await Promise.all([
+      supabase
+        .from("reports")
+        .select("*")
+        .eq("id", reportId)
+        .eq("student_id", studentId)
+        .eq("owner_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("students")
+        .select("*")
+        .eq("id", studentId)
+        .eq("owner_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("subjects")
+        .select("*")
+        .eq("student_id", studentId)
+        .eq("owner_id", userId)
+        .order("created_at", { ascending: true }),
+    ]);
+
+  if (!report || !student) return null;
+
+  return {
+    report: report as ReportRow,
+    student: student as StudentRow,
+    subjects: (subjects ?? []) as SubjectRow[],
   };
 }
 
