@@ -8,6 +8,7 @@ import {
   createSessionSchema,
   createSubmissionSchema,
   requestUploadUrlSchema,
+  updateNoteSchema,
   updateSessionAgendaSchema,
   updateSessionScheduleSchema,
 } from "@/lib/schemas/note-submission";
@@ -318,11 +319,62 @@ export async function createNoteAction(rawInput: unknown): Promise<{
 
     revalidatePath(`/students/${input.studentId}`);
     revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}/live`);
     return { ok: true, note: note as NoteRow };
   } catch (err) {
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Lỗi lưu ghi chú.",
+    };
+  }
+}
+
+export async function updateNoteAction(rawInput: unknown): Promise<{
+  ok: boolean;
+  note?: NoteRow;
+  error?: string;
+}> {
+  try {
+    const parsed = updateNoteSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Dữ liệu ghi chú không hợp lệ.",
+      };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
+
+    const { data: note, error } = await supabase
+      .from("notes")
+      .update({
+        subject_id: input.subjectId,
+        category: input.category,
+        content: input.content,
+      })
+      .eq("id", input.noteId)
+      .eq("session_id", input.sessionId)
+      .eq("student_id", input.studentId)
+      .eq("owner_id", userId)
+      .select("*")
+      .single();
+
+    if (error || !note) {
+      return {
+        ok: false,
+        error: `Không cập nhật được ghi chú: ${error?.message ?? ""}`,
+      };
+    }
+
+    revalidatePath(`/students/${input.studentId}`);
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}/live`);
+    return { ok: true, note: note as NoteRow };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi cập nhật ghi chú.",
     };
   }
 }
@@ -344,7 +396,9 @@ export async function deleteNoteAction(input: {
       return { ok: false, error: `Không xóa được ghi chú: ${error.message}` };
     }
 
+    revalidatePath(`/students/${input.studentId}`);
     revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}/live`);
     return { ok: true };
   } catch (err) {
     return {

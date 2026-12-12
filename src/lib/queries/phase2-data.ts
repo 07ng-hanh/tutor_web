@@ -8,6 +8,8 @@ import type {
   SessionSubjectRow,
   StudentRow,
   SubjectRow,
+  SubjectTemplateRow,
+  WeeklyScheduleSlotRow,
 } from "@/lib/types/database";
 
 export async function fetchExamBankData(
@@ -80,6 +82,7 @@ export async function fetchWeeklyScheduleData(
 ): Promise<{
   weekSessions: ScheduleSessionItem[];
   upcomingSessions: UpcomingSessionItem[];
+  scheduleSlots: WeeklyScheduleSlotRow[];
   students: StudentRow[];
   subjects: SubjectRow[];
 }> {
@@ -90,6 +93,7 @@ export async function fetchWeeklyScheduleData(
   const [
     { data: weekRows },
     { data: upcomingRows },
+    { data: slotsData },
     { data: students },
     { data: subjects },
     { data: sessionSubjects },
@@ -112,6 +116,12 @@ export async function fetchWeeklyScheduleData(
       .lte("session_date", reminderHorizonIso)
       .order("session_date", { ascending: true })
       .order("start_time", { ascending: true, nullsFirst: false }),
+    supabase
+      .from("weekly_schedule_slots")
+      .select("*")
+      .eq("owner_id", userId)
+      .order("weekday", { ascending: true })
+      .order("start_time", { ascending: true }),
     supabase
       .from("students")
       .select("*")
@@ -178,7 +188,137 @@ export async function fetchWeeklyScheduleData(
   return {
     weekSessions,
     upcomingSessions,
+    scheduleSlots: (slotsData ?? []) as WeeklyScheduleSlotRow[],
     students: studentRows,
     subjects: subjectRows,
+  };
+}
+
+export interface StudentDirectoryItem {
+  student: StudentRow;
+  subjects: SubjectRow[];
+  nextSession: SessionRow | null;
+  latestSession: SessionRow | null;
+  nextSessionSubjectCodes: string[];
+  recurringSlots: WeeklyScheduleSlotRow[];
+  pendingHomeworkCount: number;
+}
+
+export async function fetchStudentsDirectoryData(
+  supabase: SupabaseClient,
+  userId: string
+): Promise<{
+  items: StudentDirectoryItem[];
+  templates: SubjectTemplateRow[];
+  existingStudentCodes: string[];
+}> {
+  const todayIso = getTodayIsoDateVN();
+  const [
+    { data: studentsData },
+    { data: subjectsData },
+    { data: templatesData },
+    { data: sessionsData },
+    { data: sessionSubjectsData },
+    { data: slotsData },
+    { data: assignmentsData },
+  ] = await Promise.all([
+    supabase
+      .from("students")
+      .select("*")
+      .eq("owner_id", userId)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("subjects")
+      .select("*")
+      .eq("owner_id", userId)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("subject_templates")
+      .select("*")
+      .eq("owner_id", userId)
+      .order("code", { ascending: true }),
+    supabase
+      .from("sessions")
+      .select("*")
+      .eq("owner_id", userId)
+      .order("session_date", { ascending: true })
+      .order("start_time", { ascending: true, nullsFirst: false }),
+    supabase.from("session_subjects").select("*").eq("owner_id", userId),
+    supabase
+      .from("weekly_schedule_slots")
+      .select("*")
+      .eq("owner_id", userId)
+      .eq("is_active", true)
+      .order("weekday", { ascending: true })
+      .order("start_time", { ascending: true }),
+    supabase
+      .from("assignments")
+      .select("id, student_id")
+      .eq("owner_id", userId)
+      .eq("status", "assigned"),
+  ]);
+
+  const students = (studentsData ?? []) as StudentRow[];
+  const subjects = (subjectsData ?? []) as SubjectRow[];
+  const sessions = (sessionsData ?? []) as SessionRow[];
+  const sessionSubjects = (sessionSubjectsData ?? []) as SessionSubjectRow[];
+  const slots = (slotsData ?? []) as WeeklyScheduleSlotRow[];
+  const pendingAssignments = (assignmentsData ?? []) as Array<{
+    id: string;
+    student_id: string;
+  }>;
+
+  const subjectById = new Map(subjects.map((s) => [s.id, s]));
+
+  const items: StudentDirectoryItem[] = students.map((student) => {
+    const studentSubjects = subjects.filter((s) => s.student_id === student.id);
+    const studentSessions = sessions.filter((s) => s.student_id === student.id);
+
+    const nextSession =
+      studentSessions.find(
+        (s) =>
+          s.status !== "cancelled" &&
+          s.status !== "completed" &&
+          s.session_date >= todayIso
+      ) ?? null;
+
+    const latestSession =
+      [...studentSessions].sort((a, b) => {
+        const d = b.session_date.localeCompare(a.session_date);
+        if (d !== 0) return d;
+        return b.session_number - a.session_number;
+      })[0] ?? null;
+
+    const targetSession = nextSession ?? latestSession;
+    const nextSessionSubjectCodes = targetSession
+      ? sessionSubjects
+          .filter((ss) => ss.session_id === targetSession.id)
+          .map((ss) => subjectById.get(ss.subject_id)?.code)
+          .filter((c): c is string => Boolean(c))
+      : studentSubjects.map((s) => s.code);
+
+    const recurringSlots = slots.filter(
+      (slot) => slot.student_id === student.id || slot.student_id === null
+    );
+
+    const pendingHomeworkCount = pendingAssignments.filter(
+      (a) => a.student_id === student.id
+    ).length;
+
+    return {
+      student,
+      subjects: studentSubjects,
+      nextSession,
+      latestSession,
+      nextSessionSubjectCodes,
+      recurringSlots,
+      pendingHomeworkCount,
+    };
+  });
+
+  return {
+    items,
+    templates: (templatesData ?? []) as SubjectTemplateRow[],
+    existingStudentCodes: students.map((s) => s.student_code),
   };
 }

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AppShell } from "@/components/app-shell";
+import { RecurringSlotsCard } from "@/components/schedule/recurring-slots-card";
 import { ScheduleSessionDialog } from "@/components/schedule/schedule-session-dialog";
 import { UpcomingSessionReminder } from "@/components/schedule/upcoming-session-reminder";
 import { WeeklyScheduleBoard } from "@/components/schedule/weekly-schedule-board";
@@ -21,8 +22,13 @@ async function ScheduleContent({
     week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? week : todayIso;
   const weekStartIso = getWeekStartIso(anchorIso);
 
-  const { weekSessions, upcomingSessions, students, subjects } =
-    await fetchWeeklyScheduleData(supabase, userId, weekStartIso);
+  const {
+    weekSessions,
+    upcomingSessions,
+    scheduleSlots,
+    students,
+    subjects,
+  } = await fetchWeeklyScheduleData(supabase, userId, weekStartIso);
 
   return (
     <AppShell
@@ -60,13 +66,21 @@ async function ScheduleContent({
             </CardContent>
           </Card>
         ) : (
-          <WeeklyScheduleBoard
-            weekStartIso={weekStartIso}
-            todayIso={todayIso}
-            weekSessions={weekSessions}
-            students={students}
-            subjects={subjects}
-          />
+          <>
+            <WeeklyScheduleBoard
+              weekStartIso={weekStartIso}
+              todayIso={todayIso}
+              weekSessions={weekSessions}
+              scheduleSlots={scheduleSlots}
+              students={students}
+              subjects={subjects}
+            />
+            <RecurringSlotsCard
+              weekStartIso={weekStartIso}
+              slots={scheduleSlots}
+              students={students}
+            />
+          </>
         )}
       </div>
     </AppShell>

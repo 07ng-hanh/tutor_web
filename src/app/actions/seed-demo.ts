@@ -53,10 +53,10 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
           student_code: "HS-001",
           full_name: "Minh Anh (Demo)",
           target_level: "A2–B1",
-          start_date: "2026-12-14",
-          end_date: "2027-02-28",
+          start_date: "2026-12-12",
+          end_date: "2027-03-01",
           notes:
-            "Học sinh mẫu học 2 môn riêng ESL + luyện đề AEAS từ 14/12/2026 đến 28/02/2027.",
+            "Học sinh mẫu học 2 môn riêng ESL + luyện đề AEAS từ 12/12/2026 đến 01/03/2027 (4 buổi/tuần).",
           is_demo: true,
         },
         { onConflict: "owner_id,student_code" }
@@ -113,12 +113,12 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
     const planTargets = [
       {
         subject: eslSubject,
-        title: "Lộ trình ESL (14/12/2026 – 28/02/2027)",
+        title: "Lộ trình ESL (12/12/2026 – 01/03/2027)",
         phases: DEFAULT_ESL_TEMPLATE.defaultPhases,
       },
       {
         subject: aeasSubject,
-        title: "Lộ trình AEAS (14/12/2026 – 28/02/2027)",
+        title: "Lộ trình AEAS (12/12/2026 – 01/03/2027)",
         phases: DEFAULT_AEAS_TEMPLATE.defaultPhases,
       },
     ];
@@ -132,8 +132,8 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
             owner_id: userId,
             subject_id: target.subject.id,
             title: target.title,
-            start_date: "2026-12-14",
-            end_date: "2027-02-28",
+            start_date: "2026-12-12",
+            end_date: "2027-03-01",
           },
           { onConflict: "subject_id" }
         )
@@ -191,7 +191,7 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
           student_id: student.id,
           session_number: 1,
           session_type: "intake",
-          session_date: "2026-12-14",
+          session_date: "2026-12-12",
           phase_number: 1,
           week_number: 1,
           duration_minutes: 120,

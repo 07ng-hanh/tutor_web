@@ -192,6 +192,21 @@ export interface VocabCardRow {
   updated_at: string;
 }
 
+export interface WeeklyScheduleSlotRow {
+  id: string;
+  owner_id: string;
+  student_id: string | null;
+  weekday: number;
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  delivery_mode: "offline" | "online";
+  is_active: boolean;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ReportRow {
   id: string;
   owner_id: string;

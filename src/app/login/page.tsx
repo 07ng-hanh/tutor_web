@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { BookOpenCheck, ShieldAlert } from "lucide-react";
 import { LoginForm } from "@/components/login-form";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   Card,
@@ -90,7 +91,10 @@ export default function LoginPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-8">
+    <main className="relative flex min-h-dvh flex-col items-center justify-center bg-background px-4 py-8">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle />
+      </div>
       <Suspense
         fallback={
           <Card className="w-full max-w-md">

@@ -394,6 +394,12 @@ async function StudentDetailContent({
                                     />
                                     Ghi chú &amp; AI
                                   </Link>
+                                  <Link
+                                    href={`/students/${student.id}/sessions/${session.id}/live`}
+                                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+                                  >
+                                    120p
+                                  </Link>
                                   {sessionAssessments.length > 0 ? (
                                     <Link
                                       href={`/students/${student.id}/sessions/${session.id}/review`}

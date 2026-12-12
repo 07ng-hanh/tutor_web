@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { PlusCircle } from "lucide-react";
+import { FileText, PlusCircle } from "lucide-react";
 import { createNoteAction } from "@/app/actions/sessions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { FULL_SESSION_1_NOTE_TEMPLATE } from "@/lib/session-agenda";
 import type { NoteCategory, SubjectRow } from "@/lib/types/database";
 
 const CATEGORY_OPTIONS: Array<{ value: NoteCategory; label: string }> = [
@@ -27,10 +28,12 @@ export function RawNoteForm({
   studentId,
   sessionId,
   subjects,
+  isIntakeSession = false,
 }: {
   studentId: string;
   sessionId: string;
   subjects: SubjectRow[];
+  isIntakeSession?: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -38,6 +41,14 @@ export function RawNoteForm({
   const [subjectId, setSubjectId] = useState<string>(subjects[0]?.id ?? "");
   const [content, setContent] = useState("");
   const [error, setError] = useState<string | null>(null);
+
+  function insertSession1Template() {
+    setContent((prev) =>
+      prev.trim().length > 0
+        ? `${prev.trim()}\n\n${FULL_SESSION_1_NOTE_TEMPLATE}`
+        : FULL_SESSION_1_NOTE_TEMPLATE
+    );
+  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -64,10 +75,20 @@ export function RawNoteForm({
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle className="text-base">
           Ghi chú thô sau buổi dạy (Text)
         </CardTitle>
+        <Button
+          type="button"
+          variant={isIntakeSession ? "default" : "outline"}
+          size="sm"
+          onClick={insertSession1Template}
+          className="min-h-9 cursor-pointer text-xs"
+        >
+          <FileText data-icon="inline-start" aria-hidden="true" />
+          Chèn mẫu ghi chú Buổi 1 (Đầu vào)
+        </Button>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">

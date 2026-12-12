@@ -91,6 +91,21 @@ export const createNoteSchema = z.object({
 
 export type CreateNoteInput = z.infer<typeof createNoteSchema>;
 
+export const updateNoteSchema = z.object({
+  noteId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  subjectId: z.string().uuid().nullable(),
+  category: z.enum(NOTE_CATEGORIES),
+  content: z
+    .string()
+    .trim()
+    .min(1, "Nội dung ghi chú không được để trống.")
+    .max(10000, "Ghi chú tối đa 10.000 ký tự."),
+});
+
+export type UpdateNoteInput = z.infer<typeof updateNoteSchema>;
+
 export const requestUploadUrlSchema = z.object({
   studentId: z.string().uuid(),
   sessionId: z.string().uuid(),

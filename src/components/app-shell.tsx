@@ -9,6 +9,7 @@ import {
   Users,
 } from "lucide-react";
 import { signOutAction } from "@/app/login/actions";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 
 interface AppShellProps {
@@ -21,10 +22,9 @@ interface AppShellProps {
 export function AppShell({
   ownerEmail,
   activeNav,
-  primaryStudentId,
   children,
 }: AppShellProps) {
-  const studentHref = primaryStudentId ? `/students/${primaryStudentId}` : "/";
+  const studentHref = "/students";
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
@@ -99,6 +99,7 @@ export function AppShell({
           </div>
 
           <div className="flex items-center gap-2">
+            <ThemeToggle />
             <span
               className="hidden max-w-48 truncate text-xs text-muted-foreground sm:inline"
               title={ownerEmail}

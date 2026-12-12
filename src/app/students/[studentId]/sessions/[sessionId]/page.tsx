@@ -179,6 +179,7 @@ async function SessionWorkspaceContent({
             studentId={student.id}
             sessionId={session.id}
             subjects={availableSubjects}
+            isIntakeSession={session.session_type === "intake"}
           />
           <SubmissionUploadPanel
             studentId={student.id}
