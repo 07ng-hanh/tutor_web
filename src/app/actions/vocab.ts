@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { writeLineToSessionNote } from "@/lib/notes/session-note";
 import {
   bulkVocabCardsSchema,
   createVocabCardSchema,
@@ -229,17 +230,17 @@ export async function saveVocabQuizNoteAction(rawInput: unknown): Promise<{
         ? ` Từ cần ôn lại: ${input.weakWords.join(", ")}.`
         : " Nhớ tốt toàn bộ từ kiểm tra.";
 
-    const { error } = await supabase.from("notes").insert({
-      owner_id: userId,
-      session_id: input.sessionId,
-      student_id: input.studentId,
-      subject_id: null,
-      category: "vocab",
-      content: `[Quiz từ vựng FSRS 15 phút]: Đạt ${input.correctCount}/${input.totalQuestions} câu (${percent}%).${weakText}`,
+    const quizTag = "[Quiz từ vựng FSRS 15 phút]";
+    const written = await writeLineToSessionNote(supabase, {
+      userId,
+      sessionId: input.sessionId,
+      studentId: input.studentId,
+      line: `${quizTag}: Đạt ${input.correctCount}/${input.totalQuestions} câu (${percent}%).${weakText}`,
+      replaceTag: quizTag,
     });
 
-    if (error) {
-      return { ok: false, error: `Không lưu được ghi chú quiz: ${error.message}` };
+    if (!written.ok) {
+      return { ok: false, error: written.error ?? "Không lưu được ghi chú quiz." };
     }
 
     revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);

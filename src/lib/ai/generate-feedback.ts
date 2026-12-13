@@ -1,13 +1,17 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { generateText, Output, type UserModelMessage } from "ai";
+import type { UserModelMessage } from "ai";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { anonymizeStudentText } from "@/lib/ai/anonymize";
-import { getGeminiApiKey, getGeminiModel } from "@/lib/env";
+import { runGeminiStructuredOutput } from "@/lib/ai/gemini-client";
 import {
   aeasAiFeedbackSchema,
+  combinedSessionAiFeedbackSchema,
   eslAiFeedbackSchema,
-  type AeasAiFeedback,
-  type EslAiFeedback,
+  type AeasEvidence,
+  type CombinedEvidence,
+  type EslEvidence,
+  type OcrExtract,
 } from "@/lib/schemas/ai-feedback";
+import type { AeasMetrics, EslMetrics } from "@/lib/schemas/assessment";
 import type {
   NoteRow,
   SessionRow,
@@ -15,51 +19,48 @@ import type {
   SubjectRow,
   SubmissionRow,
 } from "@/lib/types/database";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_ATTACHMENTS = 5;
 
-export interface GeneratedFeedbackResult {
-  subjectCode: "ESL" | "AEAS";
-  metrics: EslAiFeedback["metrics"] | AeasAiFeedback["metrics"];
-  evidence: {
-    fields: EslAiFeedback["evidence"] | AeasAiFeedback["evidence"];
-    ocrTranscripts: EslAiFeedback["ocrTranscripts"];
-  };
+export interface UnifiedSessionFeedbackResult {
+  eslMetrics: EslMetrics | null;
+  aeasMetrics: AeasMetrics | null;
+  eslEvidence: {
+    fields: EslEvidence | CombinedEvidence;
+    ocrTranscripts: OcrExtract[];
+  } | null;
+  aeasEvidence: {
+    fields: AeasEvidence | CombinedEvidence;
+    ocrTranscripts: OcrExtract[];
+  } | null;
   summary: string;
+  modelUsed: string;
 }
 
-export async function generateStructuredSessionFeedback({
+export async function generateUnifiedSessionFeedback({
   supabase,
   student,
-  subject,
+  subjects,
   session,
   notes,
   submissions,
 }: {
   supabase: SupabaseClient;
   student: StudentRow;
-  subject: SubjectRow;
+  subjects: SubjectRow[];
   session: SessionRow;
   notes: NoteRow[];
   submissions: SubmissionRow[];
-}): Promise<GeneratedFeedbackResult> {
-  const apiKey = getGeminiApiKey();
-  const modelId = getGeminiModel();
+}): Promise<UnifiedSessionFeedbackResult> {
+  const hasAeas = subjects.some((s) => s.code.toUpperCase() === "AEAS");
+  const hasNonAeas = subjects.some((s) => s.code.toUpperCase() !== "AEAS");
+  const subjectListText =
+    subjects.map((s) => `${s.code} (${s.name})`).join(" + ") || "ESL + AEAS";
 
-  if (!apiKey || !modelId) {
-    throw new Error(
-      "Thiếu biến môi trường GOOGLE_GENERATIVE_AI_API_KEY hoặc GEMINI_MODEL."
-    );
-  }
-
-  const google = createGoogleGenerativeAI({ apiKey });
-  const isAeas = subject.code.toUpperCase() === "AEAS";
-
-  // 1. Anonymize all text notes and text submissions (replace full_name with student_code)
+  // 1. Anonymize shared session note(s) and text submissions (replace full_name with student_code)
   const anonymizedNotes = notes.map((n, index) => ({
-    label: `Ghi chú #${index + 1} [${n.category}]`,
+    label: notes.length === 1 ? "Ghi chú chung buổi học" : `Ghi chú #${index + 1}`,
     text: anonymizeStudentText(n.content, student.full_name, student.student_code),
   }));
 
@@ -84,12 +85,6 @@ export async function generateStructuredSessionFeedback({
     )
     .slice(0, MAX_ATTACHMENTS);
 
-  const fileParts: Array<{
-    title: string;
-    mediaType: string;
-    data: Uint8Array;
-  }> = [];
-
   const downloadedFiles = await Promise.all(
     ocrCandidates.map(async (sub) => {
       if (!sub.storage_path || !sub.mime_type) return null;
@@ -110,18 +105,18 @@ export async function generateStructuredSessionFeedback({
     })
   );
 
-  for (const item of downloadedFiles) {
-    if (item) fileParts.push(item);
-  }
+  const fileParts = downloadedFiles.filter(
+    (item): item is NonNullable<typeof item> => item !== null
+  );
 
   const contextLines = [
     `Mã học sinh: ${student.student_code}`,
-    `Môn học cần đánh giá: ${subject.code} (${subject.name})`,
+    `Các môn dạy chung trong buổi này: ${subjectListText}`,
     `Buổi học số: ${session.session_number} (${session.session_type}), Ngày: ${session.session_date}, Phase: ${session.phase_number ?? "—"}, Tuần: ${session.week_number ?? "—"}`,
     "",
-    "=== GHI CHÚ THÔ CỦA GIÁO VIÊN ===",
+    "=== GHI CHÚ CHUNG CỦA GIÁO VIÊN ===",
     anonymizedNotes.length > 0
-      ? anonymizedNotes.map((n) => `- ${n.label}: ${n.text}`).join("\n")
+      ? anonymizedNotes.map((n) => `${n.label}:\n${n.text}`).join("\n\n")
       : "(Chưa có ghi chú text nào trong buổi này)",
     "",
     "=== BÀI LÀM DẠNG TEXT ===",
@@ -136,13 +131,15 @@ export async function generateStructuredSessionFeedback({
   ].join("\n");
 
   const instructions = [
-    "Bạn là trợ lý chuyên môn ESL/AEAS cho một giáo viên dạy 1-1.",
-    "Nhiệm vụ: đọc ghi chú thô, bài làm text, và OCR nội dung ảnh viết tay/PDF đính kèm để điền JSON đánh giá buổi học.",
+    "Bạn là trợ lý chuyên môn ESL & AEAS cho một giáo viên dạy 1-1.",
+    "Trong mỗi buổi học, giáo viên dạy gộp chung ESL và AEAS trên một ghi chú chung duy nhất.",
+    "Nhiệm vụ: đọc ghi chú chung, bài làm text, và OCR ảnh viết tay/PDF đính kèm để điền trọn bộ JSON đánh giá chung cho cả buổi học.",
     "QUY TẮC BẮT BUỘC:",
     "1. Ngôn ngữ giải thích/tóm tắt bằng tiếng Việt rõ ràng; giữ nguyên tiếng Anh cho thuật ngữ chuyên môn, từ vựng, cấu trúc ngữ pháp, câu ví dụ và trích dẫn gốc từ bài viết của học sinh.",
     `2. Tuyệt đối chỉ gọi học sinh bằng mã ${student.student_code}, không suy đoán hay dùng tên thật.`,
-    "3. Mọi field đánh giá trong `evidence` PHẢI kèm trích dẫn nguyên văn (`quote`) và nguồn (`source`, ví dụ: 'Ghi chú #1 [speaking]' hoặc 'OCR ảnh bài viết #1'). Nếu ghi chú và bài làm không đề cập field nào, đặt quote là 'Chưa có dữ liệu trực tiếp trong buổi này' và không bịa số liệu.",
+    "3. Mọi field trong `evidence` PHẢI kèm trích dẫn nguyên văn (`quote`) và nguồn (`source`, ví dụ: 'Ghi chú buổi học' hoặc 'OCR ảnh bài viết #1'). Nếu ghi chú và bài làm không đề cập field nào, đặt quote là 'Chưa có dữ liệu trực tiếp trong buổi này' và không bịa số liệu.",
     "4. Với `ocrTranscripts`, chép trung thực chữ viết tay/text đọc được từ từng ảnh/PDF đính kèm.",
+    "5. Viết 1 đoạn `summary` tiếng Việt tổng hợp chung cho cả buổi (bao quát cả tiến độ ESL lẫn luyện đề AEAS nếu có).",
   ].join("\n");
 
   const userContent: UserModelMessage["content"] = [
@@ -161,20 +158,71 @@ export async function generateStructuredSessionFeedback({
     },
   ];
 
-  if (isAeas) {
-    const { output } = await generateText({
-      model: google(modelId),
+  // Combined ESL + AEAS session in ONE single Gemini call
+  if (hasNonAeas && hasAeas) {
+    const { output, modelUsed } = await runGeminiStructuredOutput({
       instructions,
       messages,
-      output: Output.object({
-        schema: aeasAiFeedbackSchema,
-      }),
+      schema: combinedSessionAiFeedbackSchema,
+    });
+
+    const syncedAeasMetrics: AeasMetrics = {
+      ...output.aeasMetrics,
+      learningStyle: output.eslMetrics.learningStyle,
+    };
+
+    const sharedSummary = anonymizeStudentText(
+      output.summary,
+      student.full_name,
+      student.student_code
+    );
+
+    const eslEvidenceFields: EslEvidence = {
+      levels: output.evidence.levels,
+      vocabulary: output.evidence.vocabulary,
+      grammar: output.evidence.grammar,
+      pronunciation: output.evidence.pronunciation,
+      fluency: output.evidence.fluency,
+      confidence: output.evidence.confidence,
+      schoolTextbook: output.evidence.schoolTextbook,
+      learningStyle: output.evidence.learningStyle,
+    };
+
+    const aeasEvidenceFields: AeasEvidence = {
+      learningStyle: output.evidence.learningStyle,
+      questionTypes: output.evidence.questionTypes,
+      scoreBySection: output.evidence.scoreBySection,
+    };
+
+    return {
+      eslMetrics: output.eslMetrics,
+      aeasMetrics: syncedAeasMetrics,
+      eslEvidence: {
+        fields: eslEvidenceFields,
+        ocrTranscripts: output.ocrTranscripts,
+      },
+      aeasEvidence: {
+        fields: aeasEvidenceFields,
+        ocrTranscripts: output.ocrTranscripts,
+      },
+      summary: sharedSummary,
+      modelUsed,
+    };
+  }
+
+  // AEAS-only student/session
+  if (hasAeas) {
+    const { output, modelUsed } = await runGeminiStructuredOutput({
+      instructions,
+      messages,
+      schema: aeasAiFeedbackSchema,
     });
 
     return {
-      subjectCode: "AEAS",
-      metrics: output.metrics,
-      evidence: {
+      eslMetrics: null,
+      aeasMetrics: output.metrics,
+      eslEvidence: null,
+      aeasEvidence: {
         fields: output.evidence,
         ocrTranscripts: output.ocrTranscripts,
       },
@@ -183,29 +231,30 @@ export async function generateStructuredSessionFeedback({
         student.full_name,
         student.student_code
       ),
+      modelUsed,
     };
   }
 
-  const { output } = await generateText({
-    model: google(modelId),
+  // ESL / general-only student/session
+  const { output, modelUsed } = await runGeminiStructuredOutput({
     instructions,
     messages,
-    output: Output.object({
-      schema: eslAiFeedbackSchema,
-    }),
+    schema: eslAiFeedbackSchema,
   });
 
   return {
-    subjectCode: "ESL",
-    metrics: output.metrics,
-    evidence: {
+    eslMetrics: output.metrics,
+    aeasMetrics: null,
+    eslEvidence: {
       fields: output.evidence,
       ocrTranscripts: output.ocrTranscripts,
     },
+    aeasEvidence: null,
     summary: anonymizeStudentText(
       output.summary,
       student.full_name,
       student.student_code
     ),
+    modelUsed,
   };
 }

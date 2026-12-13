@@ -39,6 +39,22 @@ export const aeasEvidenceSchema = z.object({
 
 export type AeasEvidence = z.infer<typeof aeasEvidenceSchema>;
 
+/** Bộ trích dẫn gộp chung 10 nhóm tham số cho cả buổi học ESL + AEAS. */
+export const combinedEvidenceSchema = z.object({
+  levels: evidenceItemSchema,
+  vocabulary: evidenceItemSchema,
+  grammar: evidenceItemSchema,
+  pronunciation: evidenceItemSchema,
+  fluency: evidenceItemSchema,
+  confidence: evidenceItemSchema,
+  schoolTextbook: evidenceItemSchema,
+  learningStyle: evidenceItemSchema,
+  questionTypes: evidenceItemSchema,
+  scoreBySection: evidenceItemSchema,
+});
+
+export type CombinedEvidence = z.infer<typeof combinedEvidenceSchema>;
+
 export const eslAiFeedbackSchema = z.object({
   metrics: eslMetricsSchema,
   evidence: eslEvidenceSchema,
@@ -57,23 +73,34 @@ export const aeasAiFeedbackSchema = z.object({
 
 export type AeasAiFeedback = z.infer<typeof aeasAiFeedbackSchema>;
 
+export const combinedSessionAiFeedbackSchema = z.object({
+  eslMetrics: eslMetricsSchema,
+  aeasMetrics: aeasMetricsSchema,
+  evidence: combinedEvidenceSchema,
+  ocrTranscripts: z.array(ocrExtractSchema),
+  summary: z.string().trim().min(1),
+});
+
+export type CombinedSessionAiFeedback = z.infer<
+  typeof combinedSessionAiFeedbackSchema
+>;
+
 export const generateFeedbackInputSchema = z.object({
   studentId: z.string().uuid(),
   sessionId: z.string().uuid(),
-  subjectId: z.string().uuid(),
 });
 
-export const reviewAssessmentInputSchema = z.object({
-  assessmentId: z.string().uuid(),
+export const reviewSessionFeedbackInputSchema = z.object({
   studentId: z.string().uuid(),
   sessionId: z.string().uuid(),
-  subjectCode: z.string().min(1),
-  metrics: z.union([eslMetricsSchema, aeasMetricsSchema]),
+  eslAssessmentId: z.string().uuid().nullable(),
+  aeasAssessmentId: z.string().uuid().nullable(),
+  eslMetrics: eslMetricsSchema.nullable(),
+  aeasMetrics: aeasMetricsSchema.nullable(),
   summary: z.string().trim().max(3000),
 });
 
-export const discardDraftInputSchema = z.object({
-  assessmentId: z.string().uuid(),
+export const discardSessionDraftsInputSchema = z.object({
   studentId: z.string().uuid(),
   sessionId: z.string().uuid(),
 });

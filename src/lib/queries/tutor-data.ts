@@ -380,9 +380,10 @@ export async function fetchStudentDetailData(
       .order("created_at", { ascending: false }),
     supabase
       .from("notes")
-      .select("id, session_id")
+      .select("*")
       .eq("student_id", studentId)
-      .eq("owner_id", userId),
+      .eq("owner_id", userId)
+      .order("updated_at", { ascending: false }),
     supabase
       .from("submissions")
       .select("id, session_id")
@@ -456,7 +457,7 @@ export async function fetchStudentDetailData(
     sessions: (sessions ?? []) as SessionRow[],
     sessionSubjects: (sessionSubjects ?? []) as SessionSubjectRow[],
     assessments: (assessments ?? []) as AssessmentRow[],
-    noteCountsBySession: (notes ?? []) as Array<{ id: string; session_id: string }>,
+    notes: (notes ?? []) as NoteRow[],
     submissionCountsBySession: (submissions ?? []) as Array<{
       id: string;
       session_id: string;

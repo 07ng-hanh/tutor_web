@@ -77,34 +77,39 @@ export const updateSessionAgendaSchema = z.object({
   activeSectionId: z.string().min(1).max(40).nullable().optional(),
 });
 
-export const createNoteSchema = z.object({
+/** Mỗi buổi học có đúng 1 ghi chú chung cho cả ESL + AEAS. */
+export const SESSION_NOTE_MAX_CHARS = 30000;
+
+const sessionNoteContentSchema = z
+  .string()
+  .trim()
+  .min(1, "Nội dung ghi chú không được để trống.")
+  .max(SESSION_NOTE_MAX_CHARS, "Ghi chú tối đa 30.000 ký tự.");
+
+export const saveSessionNoteSchema = z.object({
   sessionId: z.string().uuid(),
   studentId: z.string().uuid(),
-  subjectId: z.string().uuid().nullable(),
-  category: z.enum(NOTE_CATEGORIES),
+  content: sessionNoteContentSchema,
+});
+
+export type SaveSessionNoteInput = z.infer<typeof saveSessionNoteSchema>;
+
+export const appendSessionNoteSchema = z.object({
+  sessionId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  heading: z.string().trim().min(1).max(120),
   content: z
     .string()
     .trim()
     .min(1, "Nội dung ghi chú không được để trống.")
-    .max(10000, "Ghi chú tối đa 10.000 ký tự."),
+    .max(10000, "Mỗi lần thêm tối đa 10.000 ký tự."),
 });
 
-export type CreateNoteInput = z.infer<typeof createNoteSchema>;
-
-export const updateNoteSchema = z.object({
+export const deleteSessionNoteSchema = z.object({
   noteId: z.string().uuid(),
   sessionId: z.string().uuid(),
   studentId: z.string().uuid(),
-  subjectId: z.string().uuid().nullable(),
-  category: z.enum(NOTE_CATEGORIES),
-  content: z
-    .string()
-    .trim()
-    .min(1, "Nội dung ghi chú không được để trống.")
-    .max(10000, "Ghi chú tối đa 10.000 ký tự."),
 });
-
-export type UpdateNoteInput = z.infer<typeof updateNoteSchema>;
 
 export const requestUploadUrlSchema = z.object({
   studentId: z.string().uuid(),

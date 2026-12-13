@@ -222,8 +222,8 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
         owner_id: userId,
         session_id: session1.id,
         student_id: student.id,
-        subject_id: eslSubject?.id ?? null,
-        category: "speaking",
+        subject_id: null,
+        category: "general",
         content:
           "Buổi 1 ghi chú mẫu: Em hiểu ý hỏi nhanh nhưng câu trả lời còn ngắn (10–14 từ/lượt), hay rơi âm cuối /s/ và /ed/. Cần kiểm tra thêm vốn từ học thuật.",
       });

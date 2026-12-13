@@ -41,7 +41,7 @@ export function SubmissionUploadPanel({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const [subjectId, setSubjectId] = useState<string>(subjects[0]?.id ?? "");
+  const [subjectId, setSubjectId] = useState<string>("");
   const [fileTitle, setFileTitle] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 

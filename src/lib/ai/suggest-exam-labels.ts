@@ -1,7 +1,6 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { generateText, Output, type UserModelMessage } from "ai";
+import type { UserModelMessage } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getGeminiApiKey, getGeminiModel } from "@/lib/env";
+import { runGeminiStructuredOutput } from "@/lib/ai/gemini-client";
 import {
   examLabelSuggestionSchema,
   type ExamLabelSuggestion,
@@ -31,14 +30,6 @@ export async function suggestExamLabelsFromStorage({
     );
   }
 
-  const apiKey = getGeminiApiKey();
-  const modelId = getGeminiModel();
-  if (!apiKey || !modelId) {
-    throw new Error(
-      "Thiếu biến môi trường GOOGLE_GENERATIVE_AI_API_KEY hoặc GEMINI_MODEL."
-    );
-  }
-
   const { data: blob, error } = await supabase.storage
     .from("tutor-files")
     .download(storagePath);
@@ -52,7 +43,6 @@ export async function suggestExamLabelsFromStorage({
   }
 
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  const google = createGoogleGenerativeAI({ apiKey });
 
   const instructions = [
     "Bạn là trợ lý phân loại kho đề thi tiếng Anh (AEAS, IELTS, ESL, Cambridge, School Test).",
@@ -83,13 +73,10 @@ export async function suggestExamLabelsFromStorage({
     },
   ];
 
-  const { output } = await generateText({
-    model: google(modelId),
+  const { output } = await runGeminiStructuredOutput({
     instructions,
     messages,
-    output: Output.object({
-      schema: examLabelSuggestionSchema,
-    }),
+    schema: examLabelSuggestionSchema,
   });
 
   return output;

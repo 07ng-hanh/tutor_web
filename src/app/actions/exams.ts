@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { suggestExamLabelsFromStorage } from "@/lib/ai/suggest-exam-labels";
 import { getTodayIsoDateVN } from "@/lib/date-utils";
+import { writeLineToSessionNote } from "@/lib/notes/session-note";
 import {
   assignExamUsageSchema,
   createExamSchema,
@@ -495,36 +496,19 @@ export async function recordExamUsageResultAction(rawInput: unknown): Promise<{
           : "Đã hoàn thành";
       const timeText = input.durationMinutes ? ` · ${input.durationMinutes} phút` : "";
       const noteText = input.resultNote ? ` — ${input.resultNote}` : "";
-      const summaryContent = `[Kết quả đề: ${exam.title} (${exam.exam_type} · ${exam.skill})]: ${scoreText}${timeText}${noteText}`;
-      const noteCategory =
-        exam.exam_type.toUpperCase() === "AEAS" ? "aeas" : "general";
+      const resultTag = `[Kết quả đề: ${exam.title} (${exam.exam_type} · ${exam.skill})]`;
+      const summaryContent = `${resultTag}: ${scoreText}${timeText}${noteText}`;
 
-      if (syncedNoteId) {
-        await supabase
-          .from("notes")
-          .update({
-            category: noteCategory,
-            content: summaryContent,
-            subject_id: usage.subject_id,
-          })
-          .eq("id", syncedNoteId)
-          .eq("owner_id", userId);
-      } else {
-        const { data: createdNote } = await supabase
-          .from("notes")
-          .insert({
-            owner_id: userId,
-            session_id: targetSessionId,
-            student_id: usage.student_id,
-            subject_id: usage.subject_id,
-            category: noteCategory,
-            content: summaryContent,
-          })
-          .select("id")
-          .single();
-        if (createdNote) {
-          syncedNoteId = createdNote.id;
-        }
+      // 1 buổi = 1 ghi chú chung: ghi/thay dòng kết quả đề trong ghi chú của buổi
+      const written = await writeLineToSessionNote(supabase, {
+        userId,
+        sessionId: targetSessionId,
+        studentId: usage.student_id,
+        line: summaryContent,
+        replaceTag: resultTag,
+      });
+      if (written.ok && written.noteId) {
+        syncedNoteId = written.noteId;
       }
     }
 

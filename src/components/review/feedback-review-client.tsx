@@ -4,9 +4,9 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Save, Trash2 } from "lucide-react";
 import {
-  approveAssessmentDraftAction,
-  discardAssessmentDraftAction,
-  saveAssessmentDraftEditsAction,
+  approveSessionFeedbackAction,
+  discardSessionFeedbackDraftAction,
+  saveSessionFeedbackDraftAction,
 } from "@/app/actions/ai-feedback";
 import { AeasMetricsSection } from "@/components/intake/aeas-metrics-section";
 import { EslMetricsSection } from "@/components/intake/esl-metrics-section";
@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import type { EvidenceItem, OcrExtract } from "@/lib/schemas/ai-feedback";
 import {
   aeasMetricsSchema,
   createDefaultAeasMetrics,
@@ -27,14 +28,51 @@ import {
 } from "@/lib/schemas/assessment";
 import type { AssessmentRow, SubjectRow } from "@/lib/types/database";
 
+function mergeEvidence(
+  eslAssessment: AssessmentRow | null,
+  aeasAssessment: AssessmentRow | null
+): Record<string, unknown> {
+  const fields: Record<string, EvidenceItem> = {};
+  const seenOcr = new Set<string>();
+  const ocrTranscripts: OcrExtract[] = [];
+
+  for (const item of [eslAssessment, aeasAssessment]) {
+    if (!item?.evidence || typeof item.evidence !== "object") continue;
+    const rawFields = item.evidence.fields;
+    if (rawFields && typeof rawFields === "object") {
+      for (const [key, val] of Object.entries(
+        rawFields as Record<string, EvidenceItem>
+      )) {
+        if (!fields[key]) {
+          fields[key] = val;
+        }
+      }
+    }
+    const rawOcr = item.evidence.ocrTranscripts;
+    if (Array.isArray(rawOcr)) {
+      for (const doc of rawOcr as OcrExtract[]) {
+        const sig = `${doc.submissionTitle}::${doc.extractedText}`;
+        if (!seenOcr.has(sig)) {
+          seenOcr.add(sig);
+          ocrTranscripts.push(doc);
+        }
+      }
+    }
+  }
+
+  return { fields, ocrTranscripts };
+}
+
 export function FeedbackReviewClient({
-  assessment,
-  subject,
+  eslAssessment,
+  aeasAssessment,
+  subjects,
   studentId,
   sessionId,
 }: {
-  assessment: AssessmentRow;
-  subject: SubjectRow;
+  eslAssessment: AssessmentRow | null;
+  aeasAssessment: AssessmentRow | null;
+  subjects: SubjectRow[];
   studentId: string;
   sessionId: string;
 }) {
@@ -43,41 +81,55 @@ export function FeedbackReviewClient({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const isAeas = subject.code.toUpperCase() === "AEAS";
-
   const [eslMetrics, setEslMetrics] = useState<EslMetrics>(() => {
-    const parsed = eslMetricsSchema.safeParse(assessment.metrics);
+    if (!eslAssessment) return createDefaultEslMetrics();
+    const parsed = eslMetricsSchema.safeParse(eslAssessment.metrics);
     return parsed.success ? parsed.data : createDefaultEslMetrics();
   });
 
   const [aeasMetrics, setAeasMetrics] = useState<AeasMetrics>(() => {
-    const parsed = aeasMetricsSchema.safeParse(assessment.metrics);
+    if (!aeasAssessment) return createDefaultAeasMetrics();
+    const parsed = aeasMetricsSchema.safeParse(aeasAssessment.metrics);
     return parsed.success ? parsed.data : createDefaultAeasMetrics();
   });
 
-  const [summary, setSummary] = useState(assessment.summary ?? "");
+  const [summary, setSummary] = useState(
+    eslAssessment?.summary ?? aeasAssessment?.summary ?? ""
+  );
 
-  const currentMetrics = isAeas ? aeasMetrics : eslMetrics;
+  const presentAssessments = [eslAssessment, aeasAssessment].filter(
+    (a): a is AssessmentRow => a !== null
+  );
+  const hasDraft = presentAssessments.some((a) => a.status === "draft");
+  const isAllApproved =
+    presentAssessments.length > 0 &&
+    presentAssessments.every((a) => a.status === "approved");
+  const isFromAi = presentAssessments.some((a) => a.source === "ai_draft");
+
+  const combinedEvidence = mergeEvidence(eslAssessment, aeasAssessment);
+
+  function buildPayload() {
+    return {
+      studentId,
+      sessionId,
+      eslAssessmentId: eslAssessment?.id ?? null,
+      aeasAssessmentId: aeasAssessment?.id ?? null,
+      eslMetrics: eslAssessment ? eslMetrics : null,
+      aeasMetrics: aeasAssessment ? aeasMetrics : null,
+      summary,
+    };
+  }
 
   function handleSaveDraft() {
     setError(null);
     setNotice(null);
     startTransition(async () => {
-      const res = await saveAssessmentDraftEditsAction({
-        assessmentId: assessment.id,
-        studentId,
-        sessionId,
-        subjectCode: subject.code,
-        metrics: currentMetrics,
-        summary,
-      });
-
+      const res = await saveSessionFeedbackDraftAction(buildPayload());
       if (!res.ok) {
         setError(res.error ?? "Không lưu được chỉnh sửa nháp.");
         return;
       }
-
-      setNotice("Đã lưu bản nháp (chưa tính vào tiến độ cho tới khi Duyệt).");
+      setNotice("Đã lưu bản nháp chung (chưa tính vào tiến độ cho tới khi Duyệt).");
       router.refresh();
     });
   }
@@ -86,22 +138,13 @@ export function FeedbackReviewClient({
     setError(null);
     setNotice(null);
     startTransition(async () => {
-      const res = await approveAssessmentDraftAction({
-        assessmentId: assessment.id,
-        studentId,
-        sessionId,
-        subjectCode: subject.code,
-        metrics: currentMetrics,
-        summary,
-      });
-
+      const res = await approveSessionFeedbackAction(buildPayload());
       if (!res.ok) {
         setError(res.error ?? "Không duyệt được đánh giá.");
         return;
       }
-
       setNotice(
-        "Đã Duyệt! Dữ liệu đã được cập nhật vào Actual và bảng so sánh Expected vs Actual."
+        "Đã Duyệt feedback chung của buổi học! Toàn bộ chỉ số ESL + AEAS đã cập nhật vào Actual."
       );
       router.refresh();
     });
@@ -110,17 +153,14 @@ export function FeedbackReviewClient({
   function handleDiscardDraft() {
     setError(null);
     startTransition(async () => {
-      const res = await discardAssessmentDraftAction({
-        assessmentId: assessment.id,
+      const res = await discardSessionFeedbackDraftAction({
         studentId,
         sessionId,
       });
-
       if (!res.ok) {
         setError(res.error ?? "Không xóa được bản nháp.");
         return;
       }
-
       router.push(`/students/${studentId}/sessions/${sessionId}`);
       router.refresh();
     });
@@ -129,44 +169,52 @@ export function FeedbackReviewClient({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant="outline" translate="no">
-          {subject.code}
-        </Badge>
-        <Badge
-          variant={assessment.status === "approved" ? "default" : "destructive"}
-        >
-          {assessment.status === "approved"
+        {subjects.map((s) => (
+          <Badge key={s.id} variant="outline" translate="no">
+            {s.code}
+          </Badge>
+        ))}
+        <Badge variant={isAllApproved ? "default" : "destructive"}>
+          {isAllApproved
             ? "Đã duyệt (Đang tính vào Actual)"
-            : "Bản nháp (Chưa tính vào tiến độ)"}
+            : "Bản nháp chờ duyệt (Chưa tính vào tiến độ)"}
         </Badge>
         <Badge variant="secondary">
-          {assessment.source === "ai_draft" ? "Nguồn: Gemini AI" : "Nguồn: Thủ công"}
+          {isFromAi ? "Nguồn: Gemini AI" : "Nguồn: Thủ công"}
         </Badge>
       </div>
 
-      <EvidenceTable rawEvidence={assessment.evidence} />
+      <EvidenceTable rawEvidence={combinedEvidence} />
 
-      {isAeas ? (
-        <AeasMetricsSection value={aeasMetrics} onChange={setAeasMetrics} />
-      ) : (
+      {eslAssessment ? (
         <EslMetricsSection value={eslMetrics} onChange={setEslMetrics} />
-      )}
+      ) : null}
+
+      {aeasAssessment ? (
+        <AeasMetricsSection
+          value={aeasMetrics}
+          onChange={setAeasMetrics}
+          hideLearningStyle={Boolean(eslAssessment)}
+        />
+      ) : null}
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Tóm tắt buổi học (sửa trước khi duyệt)</CardTitle>
+          <CardTitle className="text-base">
+            Tóm tắt chung buổi học (sửa trước khi duyệt)
+          </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="review-summary" className="sr-only">
-              Tóm tắt buổi học
+              Tóm tắt chung buổi học
             </Label>
             <Textarea
               id="review-summary"
               rows={4}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              placeholder="Nhận xét tổng hợp buổi học…"
+              placeholder="Nhận xét tổng hợp chung buổi học (ESL + AEAS)…"
             />
           </div>
 
@@ -186,7 +234,7 @@ export function FeedbackReviewClient({
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              {assessment.status === "draft" ? (
+              {hasDraft ? (
                 <Button
                   type="button"
                   variant="destructive"
@@ -220,9 +268,9 @@ export function FeedbackReviewClient({
                 <CheckCircle2 data-icon="inline-start" aria-hidden="true" />
                 {isPending
                   ? "Đang xử lý…"
-                  : assessment.status === "approved"
-                  ? "Cập nhật đánh giá đã duyệt"
-                  : "Duyệt & đưa vào tiến độ"}
+                  : isAllApproved
+                    ? "Cập nhật feedback đã duyệt"
+                    : "Duyệt & đưa vào tiến độ"}
               </Button>
             </div>
           </div>

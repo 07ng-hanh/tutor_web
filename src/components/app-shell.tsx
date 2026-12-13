@@ -60,7 +60,7 @@ export function AppShell({
                 }`}
               >
                 <ClipboardEdit className="size-4" aria-hidden="true" />
-                Ghi nhanh buổi
+                Ghi chú
               </Link>
               <Link
                 href={studentHref}
@@ -166,7 +166,7 @@ export function AppShell({
             }`}
           >
             <ClipboardEdit className="size-5" aria-hidden="true" />
-            <span>Ghi nhanh</span>
+            <span>Ghi chú</span>
           </Link>
           <Link
             href="/exams"

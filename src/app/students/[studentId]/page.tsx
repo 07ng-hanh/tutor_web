@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   CheckSquare,
   ClipboardCheck,
-  FileEdit,
   FileText,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
@@ -17,6 +16,7 @@ import { ReportsTabPanel } from "@/components/reports/reports-tab-panel";
 import { AddSubjectDialog } from "@/components/students/add-subject-dialog";
 import { CreateSessionButton } from "@/components/students/create-session-button";
 import { DeleteStudentDialog } from "@/components/students/delete-student-dialog";
+import { StudentSessionsTable } from "@/components/students/student-sessions-table";
 import { VocabFsrsPanel } from "@/components/vocab/vocab-fsrs-panel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -68,7 +68,7 @@ async function StudentDetailContent({
     phases,
     sessions,
     assessments,
-    noteCountsBySession,
+    notes,
     submissionCountsBySession,
     reports,
     assignments,
@@ -311,116 +311,19 @@ async function StudentDetailContent({
                   Lịch sử buổi học, ghi chú &amp; duyệt feedback
                 </CardTitle>
                 <CardDescription>
-                  Bấm vào từng buổi để gõ ghi chú thô, upload bài làm hoặc chạy
-                  AI sinh bản nháp feedback.
+                  Mỗi buổi có 1 ghi chú chung (ESL + AEAS). Bạn có thể sửa/xóa
+                  ghi chú ngay tại đây hoặc mở chi tiết buổi để upload bài làm
+                  và phân tích AI.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <div className="rounded-lg border">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Buổi</TableHead>
-                        <TableHead>Ngày</TableHead>
-                        <TableHead>Phase / Tuần</TableHead>
-                        <TableHead>Ghi chú / Bài làm</TableHead>
-                        <TableHead>Thao tác</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {sessions.length === 0 ? (
-                        <TableRow>
-                          <TableCell
-                            colSpan={5}
-                            className="py-6 text-center text-muted-foreground"
-                          >
-                            Chưa có buổi học nào. Bấm &ldquo;+ Tạo buổi hôm
-                            nay&rdquo; ở trên.
-                          </TableCell>
-                        </TableRow>
-                      ) : (
-                        sessions.map((session) => {
-                          const notesCount = noteCountsBySession.filter(
-                            (n) => n.session_id === session.id
-                          ).length;
-                          const subsCount = submissionCountsBySession.filter(
-                            (sub) => sub.session_id === session.id
-                          ).length;
-                          const sessionAssessments = assessments.filter(
-                            (a) => a.session_id === session.id
-                          );
-                          const hasDraft = sessionAssessments.some(
-                            (a) => a.status === "draft"
-                          );
-                          const hasApproved = sessionAssessments.some(
-                            (a) => a.status === "approved"
-                          );
-
-                          return (
-                            <TableRow key={session.id}>
-                              <TableCell className="font-medium">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <span>
-                                    {session.session_type === "intake"
-                                      ? `Buổi ${session.session_number} (Đầu vào)`
-                                      : `Buổi ${session.session_number}`}
-                                  </span>
-                                  {hasDraft ? (
-                                    <Badge variant="outline">Có nháp AI</Badge>
-                                  ) : hasApproved ? (
-                                    <Badge variant="secondary">Đã duyệt</Badge>
-                                  ) : null}
-                                </div>
-                              </TableCell>
-                              <TableCell className="tabular-nums text-xs">
-                                {formatIsoDateVN(session.session_date)}
-                              </TableCell>
-                              <TableCell className="tabular-nums text-xs text-muted-foreground">
-                                Phase {session.phase_number ?? "—"} · Tuần{" "}
-                                {session.week_number ?? "—"}
-                              </TableCell>
-                              <TableCell className="tabular-nums text-xs text-muted-foreground">
-                                {notesCount} ghi chú · {subsCount} bài làm
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <Link
-                                    href={`/students/${student.id}/sessions/${session.id}`}
-                                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                                  >
-                                    <FileEdit
-                                      className="size-3.5"
-                                      aria-hidden="true"
-                                    />
-                                    Ghi chú &amp; AI
-                                  </Link>
-                                  <Link
-                                    href={`/students/${student.id}/sessions/${session.id}/live`}
-                                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
-                                  >
-                                    120p
-                                  </Link>
-                                  {sessionAssessments.length > 0 ? (
-                                    <Link
-                                      href={`/students/${student.id}/sessions/${session.id}/review`}
-                                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
-                                    >
-                                      <CheckSquare
-                                        className="size-3.5 text-primary"
-                                        aria-hidden="true"
-                                      />
-                                      Duyệt
-                                    </Link>
-                                  ) : null}
-                                </div>
-                              </TableCell>
-                            </TableRow>
-                          );
-                        })
-                      )}
-                    </TableBody>
-                  </Table>
-                </div>
+                <StudentSessionsTable
+                  studentId={student.id}
+                  sessions={sessions}
+                  notes={notes}
+                  submissionCountsBySession={submissionCountsBySession}
+                  assessments={assessments}
+                />
               </CardContent>
             </Card>
           </TabsContent>

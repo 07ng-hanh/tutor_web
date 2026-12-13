@@ -22,10 +22,14 @@ export function buildZaloSessionSummary({
   const subjectNames = subjects.map((s) => s.code).join(" + ") || "ESL";
   const dateText = formatIsoDateVN(session.session_date);
 
-  const approvedText = approvedAssessments
-    .filter((a) => a.status === "approved" && a.summary)
-    .map((a) => a.summary?.trim())
-    .filter((s): s is string => Boolean(s))
+  const approvedText = Array.from(
+    new Set(
+      approvedAssessments
+        .filter((a) => a.status === "approved" && a.summary)
+        .map((a) => a.summary?.trim())
+        .filter((s): s is string => Boolean(s))
+    )
+  )
     .slice(0, 2)
     .join(" ");
 
@@ -36,9 +40,12 @@ export function buildZaloSessionSummary({
       ? firstNote.slice(0, 160)
       : "Em hoàn thành tốt nội dung trọng tâm của buổi học và hợp tác tích cực.");
 
-  const homeworkNote = notes.find((n) => n.category === "homework")?.content.trim();
-  const nextFocus = homeworkNote
-    ? homeworkNote.slice(0, 140)
+  const homeworkLine = firstNote
+    ?.split("\n")
+    .find((line) => /bài về nhà|giao bài/i.test(line))
+    ?.trim();
+  const nextFocus = homeworkLine
+    ? homeworkLine.slice(0, 140)
     : "Ở nhà em ôn lại từ vựng mới (15 phút/ngày) và hoàn thành bài luyện đã giao.";
 
   return [

@@ -6,12 +6,18 @@ import { AppShell } from "@/components/app-shell";
 import { SessionExamsCard } from "@/components/exams/session-exams-card";
 import { PendingHomeworkBanner } from "@/components/homework/pending-homework-banner";
 import { GenerateFeedbackCard } from "@/components/sessions/generate-feedback-card";
-import { NotesList } from "@/components/sessions/notes-list";
-import { RawNoteForm } from "@/components/sessions/raw-note-form";
+import { SessionNoteEditor } from "@/components/sessions/session-note-editor";
 import { SubmissionUploadPanel } from "@/components/sessions/submission-upload-panel";
 import { SubmissionsList } from "@/components/sessions/submissions-list";
 import { ZaloSummaryCard } from "@/components/sessions/zalo-summary-card";
 import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { formatIsoDateVN } from "@/lib/date-utils";
 import { isGeminiConfigured } from "@/lib/env";
 import { fetchSessionWorkspaceData } from "@/lib/queries/tutor-data";
@@ -51,6 +57,7 @@ async function SessionWorkspaceContent({
   } = data;
 
   const activeSubjectIds = new Set(sessionSubjects.map((ss) => ss.subject_id));
+  const sessionNote = notes[0] ?? null;
   const sessionLinkedSubjects = subjects.filter((s) =>
     activeSubjectIds.has(s.id)
   );
@@ -146,13 +153,47 @@ async function SessionWorkspaceContent({
           subjects={subjects}
         />
 
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Ghi chú buổi học</CardTitle>
+            <CardDescription>
+              Mỗi buổi chỉ có 1 ghi chú chung cho cả{" "}
+              {availableSubjects.map((s) => s.code).join(" + ")}. AI sẽ đọc ghi
+              chú này để tạo một bản feedback chung cho buổi.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <SessionNoteEditor
+              key={sessionNote?.updated_at ?? "new"}
+              studentId={student.id}
+              sessionId={session.id}
+              note={sessionNote}
+              isIntakeSession={session.session_type === "intake"}
+            />
+          </CardContent>
+        </Card>
+
+        <div className="grid gap-5 lg:grid-cols-2">
+          <SubmissionUploadPanel
+            studentId={student.id}
+            sessionId={session.id}
+            subjects={availableSubjects}
+          />
+          <SubmissionsList
+            submissions={submissions}
+            subjects={subjects}
+            studentId={student.id}
+            sessionId={session.id}
+          />
+        </div>
+
         <GenerateFeedbackCard
           studentId={student.id}
           studentCode={student.student_code}
           sessionId={session.id}
           subjects={availableSubjects}
           assessments={assessments}
-          notesCount={notes.length}
+          hasNote={sessionNote !== null}
           ocrFilesCount={ocrFilesCount}
           textSubmissionsCount={textSubmissionsCount}
           geminiConfigured={isGeminiConfigured()}
@@ -173,35 +214,6 @@ async function SessionWorkspaceContent({
           sessionExamUsages={sessionExamUsages}
           studentExamUsages={studentExamUsages}
         />
-
-        <div className="grid gap-5 lg:grid-cols-2">
-          <RawNoteForm
-            studentId={student.id}
-            sessionId={session.id}
-            subjects={availableSubjects}
-            isIntakeSession={session.session_type === "intake"}
-          />
-          <SubmissionUploadPanel
-            studentId={student.id}
-            sessionId={session.id}
-            subjects={availableSubjects}
-          />
-        </div>
-
-        <div className="grid gap-5 lg:grid-cols-2">
-          <NotesList
-            notes={notes}
-            subjects={subjects}
-            studentId={student.id}
-            sessionId={session.id}
-          />
-          <SubmissionsList
-            submissions={submissions}
-            subjects={subjects}
-            studentId={student.id}
-            sessionId={session.id}
-          />
-        </div>
       </div>
     </AppShell>
   );

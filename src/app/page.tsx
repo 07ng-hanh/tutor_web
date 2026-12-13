@@ -66,7 +66,7 @@ async function DashboardContent() {
                   className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-3.5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   <ClipboardEdit className="size-4" aria-hidden="true" />
-                  Ghi nhanh buổi học
+                  Ghi chú
                 </Link>
               </>
             ) : null}

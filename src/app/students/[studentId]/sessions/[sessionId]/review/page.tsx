@@ -17,15 +17,10 @@ import { requireOwner } from "@/lib/supabase/auth";
 
 async function ReviewPageContent({
   params,
-  searchParams,
 }: {
   params: Promise<{ studentId: string; sessionId: string }>;
-  searchParams: Promise<{ subjectId?: string }>;
 }) {
-  const [{ studentId, sessionId }, query] = await Promise.all([
-    params,
-    searchParams,
-  ]);
+  const { studentId, sessionId } = await params;
   const { supabase, userId, email } = await requireOwner();
   const data = await fetchSessionWorkspaceData(
     supabase,
@@ -41,16 +36,25 @@ async function ReviewPageContent({
   const { student, session, subjects, assessments } = data;
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
 
-  const selectedAssessment =
-    (query.subjectId
-      ? assessments.find((a) => a.subject_id === query.subjectId)
-      : undefined) ??
-    assessments.find((a) => a.status === "draft") ??
-    assessments[0];
+  const aeasAssessment =
+    assessments.find(
+      (a) => subjectMap.get(a.subject_id)?.code.toUpperCase() === "AEAS"
+    ) ?? null;
+  const eslAssessment =
+    assessments.find(
+      (a) => subjectMap.get(a.subject_id)?.code.toUpperCase() !== "AEAS"
+    ) ?? null;
 
-  const selectedSubject = selectedAssessment
-    ? subjectMap.get(selectedAssessment.subject_id)
-    : undefined;
+  const hasAny = Boolean(eslAssessment || aeasAssessment);
+  const assessmentSubjects = subjects.filter((s) =>
+    assessments.some((a) => a.subject_id === s.id)
+  );
+  const reviewKey = [
+    eslAssessment?.id,
+    eslAssessment?.updated_at,
+    aeasAssessment?.id,
+    aeasAssessment?.updated_at,
+  ].join("|");
 
   return (
     <AppShell
@@ -69,44 +73,24 @@ async function ReviewPageContent({
             {formatIsoDateVN(session.session_date)})
           </Link>
           <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-            Duyệt Feedback Buổi {session.session_number} — {student.full_name}
+            Duyệt Feedback chung Buổi {session.session_number} —{" "}
+            {student.full_name}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Kiểm tra trích dẫn gốc, chỉnh sửa các chỉ số rồi bấm{" "}
+            Rà soát trích dẫn gốc và toàn bộ tham số chung (
+            {assessmentSubjects.map((s) => s.code).join(" + ") || "ESL + AEAS"})
+            trên cùng một trang rồi bấm{" "}
             <strong>&ldquo;Duyệt &amp; đưa vào tiến độ&rdquo;</strong>.
           </p>
         </div>
 
-        {assessments.length > 1 ? (
-          <div className="flex flex-wrap gap-2">
-            {assessments.map((item) => {
-              const subj = subjectMap.get(item.subject_id);
-              const active = item.id === selectedAssessment?.id;
-              return (
-                <Link
-                  key={item.id}
-                  href={`/students/${student.id}/sessions/${session.id}/review?subjectId=${item.subject_id}`}
-                  className={`inline-flex min-h-10 items-center rounded-lg border px-3 text-sm font-medium ${
-                    active
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-card text-foreground hover:bg-muted"
-                  }`}
-                >
-                  {subj?.code ?? "Môn"} (
-                  {item.status === "draft" ? "Bản nháp" : "Đã duyệt"})
-                </Link>
-              );
-            })}
-          </div>
-        ) : null}
-
-        {!selectedAssessment || !selectedSubject ? (
+        {!hasAny ? (
           <Card>
             <CardHeader>
               <CardTitle>Chưa có bản nháp feedback nào</CardTitle>
               <CardDescription>
-                Quay lại buổi học để nhập ghi chú thô / upload bài làm và bấm
-                &ldquo;Phân tích &amp; tạo bản nháp AI&rdquo;.
+                Quay lại buổi học để nhập ghi chú / upload bài làm và bấm phân
+                tích bằng AI.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -120,9 +104,12 @@ async function ReviewPageContent({
           </Card>
         ) : (
           <FeedbackReviewClient
-            key={selectedAssessment.id}
-            assessment={selectedAssessment}
-            subject={selectedSubject}
+            key={reviewKey}
+            eslAssessment={eslAssessment}
+            aeasAssessment={aeasAssessment}
+            subjects={
+              assessmentSubjects.length > 0 ? assessmentSubjects : subjects
+            }
             studentId={student.id}
             sessionId={session.id}
           />
@@ -134,10 +121,8 @@ async function ReviewPageContent({
 
 export default function SessionReviewPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ studentId: string; sessionId: string }>;
-  searchParams: Promise<{ subjectId?: string }>;
 }) {
   return (
     <Suspense
@@ -147,7 +132,7 @@ export default function SessionReviewPage({
         </div>
       }
     >
-      <ReviewPageContent params={params} searchParams={searchParams} />
+      <ReviewPageContent params={params} />
     </Suspense>
   );
 }

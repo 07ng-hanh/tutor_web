@@ -17,18 +17,23 @@ import {
 } from "lucide-react";
 import { createAssignmentAction } from "@/app/actions/assignments";
 import {
-  createNoteAction,
+  appendSessionNoteAction,
   updateSessionAgendaStateAction,
 } from "@/app/actions/sessions";
 import { SessionExamsCard } from "@/components/exams/session-exams-card";
 import { PendingHomeworkBanner } from "@/components/homework/pending-homework-banner";
-import { NotesList } from "@/components/sessions/notes-list";
+import { SessionNoteEditor } from "@/components/sessions/session-note-editor";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -145,8 +150,8 @@ export function SessionLiveMode({
   );
   const [running, setRunning] = useState(false);
 
+  const sessionNote = notes[0] ?? null;
   const [noteContent, setNoteContent] = useState("");
-  const [noteSubjectId, setNoteSubjectId] = useState(subjects[0]?.id ?? "");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [noteSavedMsg, setNoteSavedMsg] = useState<string | null>(null);
 
@@ -242,19 +247,18 @@ export function SessionLiveMode({
     setNoteError(null);
     setNoteSavedMsg(null);
     startTransition(async () => {
-      const res = await createNoteAction({
+      const res = await appendSessionNoteAction({
         sessionId: session.id,
         studentId: student.id,
-        subjectId: noteSubjectId || null,
-        category: currentSection.noteCategory,
-        content: `[${currentSection.title}]: ${noteContent.trim()}`,
+        heading: currentSection.title,
+        content: noteContent.trim(),
       });
       if (!res.ok) {
         setNoteError(res.error ?? "Không lưu được ghi chú.");
         return;
       }
       setNoteContent("");
-      setNoteSavedMsg("Đã lưu ghi chú cho phần này.");
+      setNoteSavedMsg("Đã ghép thêm vào ghi chú chung của buổi học.");
       router.refresh();
     });
   }
@@ -472,12 +476,18 @@ export function SessionLiveMode({
         </CardContent>
       </Card>
 
-      {/* Inline note entry */}
+      {/* Inline note entry — appends to the single shared session note */}
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-2 pb-2">
-          <CardTitle className="text-base">
-            Ghi chú nhanh ngay trong phần: {currentSection.title}
-          </CardTitle>
+          <div>
+            <CardTitle className="text-base">
+              Thêm vào ghi chú buổi (phần: {currentSection.title})
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Nội dung sẽ được nối tiếp vào ghi chú chung duy nhất của buổi học
+              (ESL + AEAS).
+            </CardDescription>
+          </div>
           {isIntakeAgendaSection(currentSection) ? (
             <Button
               type="button"
@@ -493,34 +503,12 @@ export function SessionLiveMode({
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           <form onSubmit={handleSaveSectionNote} className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Label htmlFor="live-note-subject" className="text-xs">
-                Môn:
-              </Label>
-              <select
-                id="live-note-subject"
-                value={noteSubjectId}
-                onChange={(e) => setNoteSubjectId(e.target.value)}
-                className="h-9 rounded-lg border border-input bg-background px-2.5 text-xs"
-              >
-                <option value="">Chung</option>
-                {subjects.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code}
-                  </option>
-                ))}
-              </select>
-              <Badge variant="outline" className="text-[11px]" translate="no">
-                category: {currentSection.noteCategory}
-              </Badge>
-            </div>
-
             <Textarea
               rows={4}
               value={noteContent}
               onChange={(e) => setNoteContent(e.target.value)}
               required
-              placeholder={`Ghi nhanh trong lúc dạy phần "${currentSection.title}"…`}
+              placeholder={`Ghi chú trong lúc dạy phần "${currentSection.title}"…`}
             />
 
             {noteError ? (
@@ -537,24 +525,38 @@ export function SessionLiveMode({
             <div>
               <Button
                 type="submit"
-                disabled={isPending}
+                disabled={isPending || noteContent.trim().length === 0}
                 className="min-h-10 cursor-pointer text-xs"
               >
                 <Send data-icon="inline-start" aria-hidden="true" />
-                Lưu ghi chú phần này
+                Nối vào ghi chú buổi
               </Button>
             </div>
           </form>
         </CardContent>
       </Card>
 
-      {/* Full editable / deletable notes list in this session */}
-      <NotesList
-        notes={notes}
-        subjects={subjects}
-        studentId={student.id}
-        sessionId={session.id}
-      />
+      {/* Single editable / deletable session note */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Ghi chú chung của buổi học</CardTitle>
+          <CardDescription className="text-xs">
+            Mỗi buổi chỉ có 1 ghi chú chung cho cả{" "}
+            {subjects.map((s) => s.code).join(" + ")}. Bạn có thể chỉnh sửa hoặc
+            xóa trực tiếp tại đây.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <SessionNoteEditor
+            key={sessionNote?.updated_at ?? "new"}
+            studentId={student.id}
+            sessionId={session.id}
+            note={sessionNote}
+            isIntakeSession={agendaMode === "intake"}
+            rows={8}
+          />
+        </CardContent>
+      </Card>
 
       {/* Section-specific tools & Intake reference */}
       {agendaMode === "intake" ? (

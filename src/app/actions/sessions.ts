@@ -3,12 +3,14 @@
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { derivePhaseFromDate, deriveWeekNumber } from "@/lib/date-utils";
+import { writeLineToSessionNote } from "@/lib/notes/session-note";
 import {
-  createNoteSchema,
+  appendSessionNoteSchema,
   createSessionSchema,
   createSubmissionSchema,
+  deleteSessionNoteSchema,
   requestUploadUrlSchema,
-  updateNoteSchema,
+  saveSessionNoteSchema,
   updateSessionAgendaSchema,
   updateSessionScheduleSchema,
 } from "@/lib/schemas/note-submission";
@@ -280,13 +282,21 @@ export async function updateSessionAgendaStateAction(
   }
 }
 
-export async function createNoteAction(rawInput: unknown): Promise<{
+function revalidateSessionNotePaths(studentId: string, sessionId: string) {
+  revalidatePath("/quick-log");
+  revalidatePath(`/students/${studentId}`);
+  revalidatePath(`/students/${studentId}/sessions/${sessionId}`);
+  revalidatePath(`/students/${studentId}/sessions/${sessionId}/live`);
+}
+
+/** Lưu (tạo hoặc ghi đè) ghi chú chung duy nhất của buổi học. */
+export async function saveSessionNoteAction(rawInput: unknown): Promise<{
   ok: boolean;
   note?: NoteRow;
   error?: string;
 }> {
   try {
-    const parsed = createNoteSchema.safeParse(rawInput);
+    const parsed = saveSessionNoteSchema.safeParse(rawInput);
     if (!parsed.success) {
       return {
         ok: false,
@@ -297,16 +307,30 @@ export async function createNoteAction(rawInput: unknown): Promise<{
     const { supabase, userId } = await requireOwnerForAction();
     const input = parsed.data;
 
+    const { data: session } = await supabase
+      .from("sessions")
+      .select("id")
+      .eq("id", input.sessionId)
+      .eq("student_id", input.studentId)
+      .eq("owner_id", userId)
+      .maybeSingle();
+    if (!session) {
+      return { ok: false, error: "Buổi học không hợp lệ." };
+    }
+
     const { data: note, error } = await supabase
       .from("notes")
-      .insert({
-        owner_id: userId,
-        session_id: input.sessionId,
-        student_id: input.studentId,
-        subject_id: input.subjectId,
-        category: input.category,
-        content: input.content,
-      })
+      .upsert(
+        {
+          owner_id: userId,
+          session_id: input.sessionId,
+          student_id: input.studentId,
+          subject_id: null,
+          category: "general",
+          content: input.content,
+        },
+        { onConflict: "session_id" }
+      )
       .select("*")
       .single();
 
@@ -317,9 +341,7 @@ export async function createNoteAction(rawInput: unknown): Promise<{
       };
     }
 
-    revalidatePath(`/students/${input.studentId}`);
-    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
-    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}/live`);
+    revalidateSessionNotePaths(input.studentId, input.sessionId);
     return { ok: true, note: note as NoteRow };
   } catch (err) {
     return {
@@ -329,76 +351,76 @@ export async function createNoteAction(rawInput: unknown): Promise<{
   }
 }
 
-export async function updateNoteAction(rawInput: unknown): Promise<{
-  ok: boolean;
-  note?: NoteRow;
-  error?: string;
-}> {
+/** Nối thêm một đoạn (theo phần agenda) vào ghi chú chung của buổi học. */
+export async function appendSessionNoteAction(
+  rawInput: unknown
+): Promise<{ ok: boolean; error?: string }> {
   try {
-    const parsed = updateNoteSchema.safeParse(rawInput);
+    const parsed = appendSessionNoteSchema.safeParse(rawInput);
     if (!parsed.success) {
       return {
         ok: false,
-        error: parsed.error.issues[0]?.message ?? "Dữ liệu ghi chú không hợp lệ.",
+        error: parsed.error.issues[0]?.message ?? "Ghi chú không hợp lệ.",
       };
     }
 
     const { supabase, userId } = await requireOwnerForAction();
     const input = parsed.data;
 
-    const { data: note, error } = await supabase
-      .from("notes")
-      .update({
-        subject_id: input.subjectId,
-        category: input.category,
-        content: input.content,
-      })
-      .eq("id", input.noteId)
-      .eq("session_id", input.sessionId)
+    const { data: session } = await supabase
+      .from("sessions")
+      .select("id")
+      .eq("id", input.sessionId)
       .eq("student_id", input.studentId)
       .eq("owner_id", userId)
-      .select("*")
-      .single();
-
-    if (error || !note) {
-      return {
-        ok: false,
-        error: `Không cập nhật được ghi chú: ${error?.message ?? ""}`,
-      };
+      .maybeSingle();
+    if (!session) {
+      return { ok: false, error: "Buổi học không hợp lệ." };
     }
 
-    revalidatePath(`/students/${input.studentId}`);
-    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
-    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}/live`);
-    return { ok: true, note: note as NoteRow };
+    const res = await writeLineToSessionNote(supabase, {
+      userId,
+      sessionId: input.sessionId,
+      studentId: input.studentId,
+      line: `[${input.heading}]: ${input.content}`,
+    });
+    if (!res.ok) {
+      return { ok: false, error: res.error };
+    }
+
+    revalidateSessionNotePaths(input.studentId, input.sessionId);
+    return { ok: true };
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : "Lỗi cập nhật ghi chú.",
+      error: err instanceof Error ? err.message : "Lỗi thêm ghi chú.",
     };
   }
 }
 
-export async function deleteNoteAction(input: {
-  noteId: string;
-  studentId: string;
-  sessionId: string;
-}): Promise<{ ok: boolean; error?: string }> {
+export async function deleteNoteAction(
+  rawInput: unknown
+): Promise<{ ok: boolean; error?: string }> {
   try {
+    const parsed = deleteSessionNoteSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return { ok: false, error: "Thông tin ghi chú không hợp lệ." };
+    }
+
     const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
     const { error } = await supabase
       .from("notes")
       .delete()
       .eq("id", input.noteId)
+      .eq("session_id", input.sessionId)
       .eq("owner_id", userId);
 
     if (error) {
       return { ok: false, error: `Không xóa được ghi chú: ${error.message}` };
     }
 
-    revalidatePath(`/students/${input.studentId}`);
-    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
-    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}/live`);
+    revalidateSessionNotePaths(input.studentId, input.sessionId);
     return { ok: true };
   } catch (err) {
     return {

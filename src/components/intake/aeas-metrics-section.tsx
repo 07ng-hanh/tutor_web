@@ -19,9 +19,11 @@ import {
 export function AeasMetricsSection({
   value,
   onChange,
+  hideLearningStyle = false,
 }: {
   value: AeasMetrics;
   onChange: (next: AeasMetrics) => void;
+  hideLearningStyle?: boolean;
 }) {
   function updateSectionRow(
     index: number,
@@ -226,32 +228,34 @@ export function AeasMetricsSection({
           </div>
         </section>
 
-        {/* 3. Learning style in AEAS */}
-        <section className="max-w-xs">
-          <Label htmlFor="aeas-attention">
-            Thời gian tập trung khi luyện đề AEAS (phút)
-          </Label>
-          <Input
-            id="aeas-attention"
-            type="number"
-            inputMode="numeric"
-            min={5}
-            max={180}
-            value={value.learningStyle.attentionSpanMinutes ?? ""}
-            onChange={(e) => {
-              const raw = e.target.value.trim();
-              onChange({
-                ...value,
-                learningStyle: {
-                  ...value.learningStyle,
-                  attentionSpanMinutes: raw === "" ? null : Number(raw),
-                },
-              });
-            }}
-            placeholder="25…"
-            className="mt-1.5 h-11"
-          />
-        </section>
+        {/* 3. Learning style in AEAS (ẩn khi đã hiện chung trong phần ESL) */}
+        {!hideLearningStyle ? (
+          <section className="max-w-xs">
+            <Label htmlFor="aeas-attention">
+              Thời gian tập trung khi luyện đề AEAS (phút)
+            </Label>
+            <Input
+              id="aeas-attention"
+              type="number"
+              inputMode="numeric"
+              min={5}
+              max={180}
+              value={value.learningStyle.attentionSpanMinutes ?? ""}
+              onChange={(e) => {
+                const raw = e.target.value.trim();
+                onChange({
+                  ...value,
+                  learningStyle: {
+                    ...value.learningStyle,
+                    attentionSpanMinutes: raw === "" ? null : Number(raw),
+                  },
+                });
+              }}
+              placeholder="25…"
+              className="mt-1.5 h-11"
+            />
+          </section>
+        ) : null}
       </CardContent>
     </Card>
   );

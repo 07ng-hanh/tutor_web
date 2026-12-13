@@ -1,24 +1,36 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { generateStructuredSessionFeedback } from "@/lib/ai/generate-feedback";
+import { generateUnifiedSessionFeedback } from "@/lib/ai/generate-feedback";
 import {
-  discardDraftInputSchema,
+  discardSessionDraftsInputSchema,
   generateFeedbackInputSchema,
-  reviewAssessmentInputSchema,
+  reviewSessionFeedbackInputSchema,
 } from "@/lib/schemas/ai-feedback";
 import { requireOwnerForAction } from "@/lib/supabase/auth";
 import type {
   NoteRow,
   SessionRow,
+  SessionSubjectRow,
   StudentRow,
   SubjectRow,
   SubmissionRow,
 } from "@/lib/types/database";
 
+function revalidateFeedbackPaths(studentId: string, sessionId: string) {
+  revalidatePath("/");
+  revalidatePath(`/students/${studentId}`);
+  revalidatePath(`/students/${studentId}/sessions/${sessionId}`);
+  revalidatePath(`/students/${studentId}/sessions/${sessionId}/review`);
+}
+
+/**
+ * Sinh 1 bộ feedback nháp chung cho toàn bộ buổi học (gộp ESL + AEAS trong 1 lần gọi Gemini).
+ * Luôn lưu với status = 'draft' và approved_at = null (human-in-the-loop).
+ */
 export async function generateSessionFeedbackDraftAction(
   rawInput: unknown
-): Promise<{ ok: boolean; assessmentId?: string; error?: string }> {
+): Promise<{ ok: boolean; modelUsed?: string; error?: string }> {
   try {
     const parsed = generateFeedbackInputSchema.safeParse(rawInput);
     if (!parsed.success) {
@@ -26,11 +38,12 @@ export async function generateSessionFeedbackDraftAction(
     }
 
     const { supabase, userId } = await requireOwnerForAction();
-    const { studentId, sessionId, subjectId } = parsed.data;
+    const { studentId, sessionId } = parsed.data;
 
     const [
       { data: student },
-      { data: subject },
+      { data: subjects },
+      { data: sessionSubjects },
       { data: session },
       { data: notes },
       { data: submissions },
@@ -44,10 +57,14 @@ export async function generateSessionFeedbackDraftAction(
       supabase
         .from("subjects")
         .select("*")
-        .eq("id", subjectId)
         .eq("student_id", studentId)
         .eq("owner_id", userId)
-        .maybeSingle(),
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("session_subjects")
+        .select("*")
+        .eq("session_id", sessionId)
+        .eq("owner_id", userId),
       supabase
         .from("sessions")
         .select("*")
@@ -69,72 +86,80 @@ export async function generateSessionFeedbackDraftAction(
         .order("created_at", { ascending: true }),
     ]);
 
-    if (!student || !subject || !session) {
+    const allSubjects = (subjects ?? []) as SubjectRow[];
+    if (!student || !session || allSubjects.length === 0) {
       return {
         ok: false,
         error: "Không tìm thấy học sinh, môn học hoặc buổi học.",
       };
     }
 
-    const relevantNotes = ((notes ?? []) as NoteRow[]).filter(
-      (n) => n.subject_id === null || n.subject_id === subject.id
+    const linkedIds = new Set(
+      ((sessionSubjects ?? []) as SessionSubjectRow[]).map((ss) => ss.subject_id)
     );
-    const relevantSubmissions = ((submissions ?? []) as SubmissionRow[]).filter(
-      (sub) => sub.subject_id === null || sub.subject_id === subject.id
-    );
+    const linkedSubjects = allSubjects.filter((s) => linkedIds.has(s.id));
+    const targetSubjects = linkedSubjects.length > 0 ? linkedSubjects : allSubjects;
 
-    if (relevantNotes.length === 0 && relevantSubmissions.length === 0) {
+    const sessionNotes = (notes ?? []) as NoteRow[];
+    const sessionSubmissions = (submissions ?? []) as SubmissionRow[];
+
+    if (sessionNotes.length === 0 && sessionSubmissions.length === 0) {
       return {
         ok: false,
         error:
-          "Buổi học chưa có ghi chú thô hoặc bài làm nào. Hãy nhập ghi chú hoặc upload bài làm trước khi sinh feedback.",
+          "Buổi học chưa có ghi chú hoặc bài làm nào. Hãy nhập ghi chú hoặc upload bài làm trước khi sinh feedback.",
       };
     }
 
-    const aiResult = await generateStructuredSessionFeedback({
+    const aiResult = await generateUnifiedSessionFeedback({
       supabase,
       student: student as StudentRow,
-      subject: subject as SubjectRow,
+      subjects: targetSubjects,
       session: session as SessionRow,
-      notes: relevantNotes,
-      submissions: relevantSubmissions,
+      notes: sessionNotes,
+      submissions: sessionSubmissions,
     });
 
-    // Strict human-in-the-loop: always save AI output as draft with approved_at = null
-    const { data: saved, error: upsertErr } = await supabase
-      .from("assessments")
-      .upsert(
+    const upsertPayloads = targetSubjects.flatMap((subj) => {
+      const isAeas = subj.code.toUpperCase() === "AEAS";
+      const metrics = isAeas ? aiResult.aeasMetrics : aiResult.eslMetrics;
+      const evidence = isAeas ? aiResult.aeasEvidence : aiResult.eslEvidence;
+      if (!metrics || !evidence) return [];
+
+      return [
         {
           owner_id: userId,
           session_id: session.id,
           student_id: student.id,
-          subject_id: subject.id,
+          subject_id: subj.id,
           is_intake: session.session_type === "intake",
-          status: "draft",
-          source: "ai_draft",
-          metrics: aiResult.metrics,
-          evidence: aiResult.evidence,
+          status: "draft" as const,
+          source: "ai_draft" as const,
+          metrics,
+          evidence,
           summary: aiResult.summary,
           approved_at: null,
         },
-        { onConflict: "session_id,subject_id" }
-      )
-      .select("id")
-      .single();
+      ];
+    });
 
-    if (upsertErr || !saved) {
+    if (upsertPayloads.length === 0) {
+      return { ok: false, error: "Không ánh xạ được tham số đánh giá cho môn học của buổi này." };
+    }
+
+    const { error: upsertErr } = await supabase
+      .from("assessments")
+      .upsert(upsertPayloads, { onConflict: "session_id,subject_id" });
+
+    if (upsertErr) {
       return {
         ok: false,
-        error: `Không lưu được bản nháp feedback: ${upsertErr?.message ?? ""}`,
+        error: `Không lưu được bản nháp feedback: ${upsertErr.message}`,
       };
     }
 
-    revalidatePath("/");
-    revalidatePath(`/students/${student.id}`);
-    revalidatePath(`/students/${student.id}/sessions/${session.id}`);
-    revalidatePath(`/students/${student.id}/sessions/${session.id}/review`);
-
-    return { ok: true, assessmentId: saved.id };
+    revalidateFeedbackPaths(student.id, session.id);
+    return { ok: true, modelUsed: aiResult.modelUsed };
   } catch (err) {
     return {
       ok: false,
@@ -146,41 +171,89 @@ export async function generateSessionFeedbackDraftAction(
   }
 }
 
-export async function saveAssessmentDraftEditsAction(
+async function persistSessionFeedback(
+  rawInput: unknown,
+  nextStatus: "draft" | "approved"
+): Promise<{ ok: boolean; error?: string }> {
+  const parsed = reviewSessionFeedbackInputSchema.safeParse(rawInput);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? "Dữ liệu đánh giá không hợp lệ.",
+    };
+  }
+
+  const { supabase, userId } = await requireOwnerForAction();
+  const input = parsed.data;
+  const approvedAt = nextStatus === "approved" ? new Date().toISOString() : null;
+  const summaryVal = input.summary || null;
+
+  const updates: PromiseLike<{ error: { message: string } | null }>[] = [];
+
+  if (input.eslAssessmentId && input.eslMetrics) {
+    updates.push(
+      supabase
+        .from("assessments")
+        .update({
+          metrics: input.eslMetrics,
+          summary: summaryVal,
+          status: nextStatus,
+          approved_at: approvedAt,
+        })
+        .eq("id", input.eslAssessmentId)
+        .eq("session_id", input.sessionId)
+        .eq("owner_id", userId)
+    );
+  }
+
+  if (input.aeasAssessmentId && input.aeasMetrics) {
+    const syncedAeasMetrics = input.eslMetrics
+      ? {
+          ...input.aeasMetrics,
+          learningStyle: input.eslMetrics.learningStyle,
+        }
+      : input.aeasMetrics;
+
+    updates.push(
+      supabase
+        .from("assessments")
+        .update({
+          metrics: syncedAeasMetrics,
+          summary: summaryVal,
+          status: nextStatus,
+          approved_at: approvedAt,
+        })
+        .eq("id", input.aeasAssessmentId)
+        .eq("session_id", input.sessionId)
+        .eq("owner_id", userId)
+    );
+  }
+
+  if (updates.length === 0) {
+    return { ok: false, error: "Không có bản đánh giá nào để cập nhật." };
+  }
+
+  const results = await Promise.all(updates);
+  const firstError = results.find((r) => r.error)?.error;
+  if (firstError) {
+    return {
+      ok: false,
+      error:
+        nextStatus === "approved"
+          ? `Không duyệt được đánh giá: ${firstError.message}`
+          : `Không lưu được bản nháp: ${firstError.message}`,
+    };
+  }
+
+  revalidateFeedbackPaths(input.studentId, input.sessionId);
+  return { ok: true };
+}
+
+export async function saveSessionFeedbackDraftAction(
   rawInput: unknown
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const parsed = reviewAssessmentInputSchema.safeParse(rawInput);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        error: parsed.error.issues[0]?.message ?? "Dữ liệu bản nháp không hợp lệ.",
-      };
-    }
-
-    const { supabase, userId } = await requireOwnerForAction();
-    const input = parsed.data;
-
-    const { error } = await supabase
-      .from("assessments")
-      .update({
-        metrics: input.metrics,
-        summary: input.summary || null,
-        status: "draft",
-        approved_at: null,
-      })
-      .eq("id", input.assessmentId)
-      .eq("owner_id", userId);
-
-    if (error) {
-      return { ok: false, error: `Không lưu được bản nháp: ${error.message}` };
-    }
-
-    revalidatePath("/");
-    revalidatePath(`/students/${input.studentId}`);
-    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
-    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}/review`);
-    return { ok: true };
+    return await persistSessionFeedback(rawInput, "draft");
   } catch (err) {
     return {
       ok: false,
@@ -189,41 +262,11 @@ export async function saveAssessmentDraftEditsAction(
   }
 }
 
-export async function approveAssessmentDraftAction(
+export async function approveSessionFeedbackAction(
   rawInput: unknown
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const parsed = reviewAssessmentInputSchema.safeParse(rawInput);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        error: parsed.error.issues[0]?.message ?? "Dữ liệu đánh giá không hợp lệ.",
-      };
-    }
-
-    const { supabase, userId } = await requireOwnerForAction();
-    const input = parsed.data;
-
-    const { error } = await supabase
-      .from("assessments")
-      .update({
-        metrics: input.metrics,
-        summary: input.summary || null,
-        status: "approved",
-        approved_at: new Date().toISOString(),
-      })
-      .eq("id", input.assessmentId)
-      .eq("owner_id", userId);
-
-    if (error) {
-      return { ok: false, error: `Không duyệt được đánh giá: ${error.message}` };
-    }
-
-    revalidatePath("/");
-    revalidatePath(`/students/${input.studentId}`);
-    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
-    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}/review`);
-    return { ok: true };
+    return await persistSessionFeedback(rawInput, "approved");
   } catch (err) {
     return {
       ok: false,
@@ -232,22 +275,23 @@ export async function approveAssessmentDraftAction(
   }
 }
 
-export async function discardAssessmentDraftAction(
+export async function discardSessionFeedbackDraftAction(
   rawInput: unknown
 ): Promise<{ ok: boolean; error?: string }> {
   try {
-    const parsed = discardDraftInputSchema.safeParse(rawInput);
+    const parsed = discardSessionDraftsInputSchema.safeParse(rawInput);
     if (!parsed.success) {
       return { ok: false, error: "Thông tin bản nháp không hợp lệ." };
     }
 
     const { supabase, userId } = await requireOwnerForAction();
-    const { assessmentId, studentId, sessionId } = parsed.data;
+    const { studentId, sessionId } = parsed.data;
 
     const { error } = await supabase
       .from("assessments")
       .delete()
-      .eq("id", assessmentId)
+      .eq("session_id", sessionId)
+      .eq("student_id", studentId)
       .eq("owner_id", userId)
       .eq("status", "draft");
 
@@ -255,10 +299,7 @@ export async function discardAssessmentDraftAction(
       return { ok: false, error: `Không xóa được bản nháp: ${error.message}` };
     }
 
-    revalidatePath("/");
-    revalidatePath(`/students/${studentId}`);
-    revalidatePath(`/students/${studentId}/sessions/${sessionId}`);
-    revalidatePath(`/students/${studentId}/sessions/${sessionId}/review`);
+    revalidateFeedbackPaths(studentId, sessionId);
     return { ok: true };
   } catch (err) {
     return {

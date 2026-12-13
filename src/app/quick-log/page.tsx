@@ -48,11 +48,11 @@ async function QuickLogContent() {
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-1">
           <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-            Ghi nhanh ghi chú &amp; bài làm
+            Ghi chú buổi học &amp; bài làm
           </h1>
           <p className="text-sm text-muted-foreground">
-            Chọn buổi học gần nhất hoặc tạo ngay buổi hôm nay để nhập ghi chú
-            thô và upload bài làm (tối đa 2 thao tác).
+            Chọn buổi học gần nhất hoặc tạo buổi mới hôm nay để viết ghi chú
+            chung (ESL + AEAS) và upload bài làm (tối đa 2 thao tác).
           </p>
         </div>
 
@@ -111,7 +111,7 @@ async function QuickLogContent() {
                     <CreateSessionButton
                       studentId={student.id}
                       subjectIds={studentSubjects.map((s) => s.id)}
-                      label="+ Tạo buổi mới hôm nay & ghi ngay"
+                      label="+ Tạo buổi mới hôm nay & ghi chú"
                     />
                   </CardContent>
                 </Card>

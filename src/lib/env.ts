@@ -23,18 +23,26 @@ export function isAuthConfigured(): boolean {
   return Boolean(isSupabaseConfigured() && getOwnerEmail());
 }
 
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+
+export function normalizeGeminiModelId(raw: string): string {
+  return raw.trim().replace(/^models\//i, "");
+}
+
 export function getGeminiApiKey(): string | null {
   const key = process.env.GOOGLE_GENERATIVE_AI_API_KEY?.trim();
   return key && key.length > 0 ? key : null;
 }
 
-export function getGeminiModel(): string | null {
-  const model = process.env.GEMINI_MODEL?.trim();
-  return model && model.length > 0 ? model : null;
+export function getGeminiModel(): string {
+  const raw = process.env.GEMINI_MODEL?.trim();
+  if (!raw) return DEFAULT_GEMINI_MODEL;
+  const normalized = normalizeGeminiModelId(raw);
+  return normalized.length > 0 ? normalized : DEFAULT_GEMINI_MODEL;
 }
 
 export function isGeminiConfigured(): boolean {
-  return Boolean(getGeminiApiKey() && getGeminiModel());
+  return Boolean(getGeminiApiKey());
 }
 
 export function getEnvConfigStatus(): {
@@ -49,6 +57,6 @@ export function getEnvConfigStatus(): {
     hasPublishableKey: Boolean(getSupabasePublishableKey()),
     hasOwnerEmail: Boolean(getOwnerEmail()),
     hasGeminiApiKey: Boolean(getGeminiApiKey()),
-    hasGeminiModel: Boolean(getGeminiModel()),
+    hasGeminiModel: Boolean(process.env.GEMINI_MODEL?.trim()),
   };
 }
