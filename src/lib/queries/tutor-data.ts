@@ -8,6 +8,7 @@ import { ensureEndedPhaseDraftReports } from "@/lib/reports/auto-draft";
 import type {
   AssessmentRow,
   AssignmentRow,
+  ErrorItemRow,
   ExamRow,
   ExamUsageRow,
   NoteRow,
@@ -20,6 +21,8 @@ import type {
   SubjectRow,
   SubjectTemplateRow,
   SubmissionRow,
+  TextbookVocabBatchRow,
+  TuitionPaymentRow,
   VocabCardRow,
 } from "@/lib/types/database";
 
@@ -343,6 +346,9 @@ export async function fetchStudentDetailData(
     { data: vocabCards },
     { data: examUsages },
     { data: exams },
+    { data: errorItems },
+    { data: textbookBatches },
+    { data: tuitionPayments },
   ] = await Promise.all([
     supabase
       .from("students")
@@ -421,6 +427,27 @@ export async function fetchStudentDetailData(
       )
       .eq("owner_id", userId)
       .order("created_at", { ascending: false }),
+    supabase
+      .from("error_items")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .order("status", { ascending: true })
+      .order("occurrence_count", { ascending: false })
+      .order("last_seen_date", { ascending: false }),
+    supabase
+      .from("textbook_vocab_batches")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .order("created_at", { ascending: false }),
+    supabase
+      .from("tuition_payments")
+      .select("*")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .order("paid_date", { ascending: false, nullsFirst: true })
+      .order("created_at", { ascending: false }),
   ]);
 
   if (!student) return null;
@@ -467,6 +494,9 @@ export async function fetchStudentDetailData(
     vocabCards: (vocabCards ?? []) as VocabCardRow[],
     examUsages: (examUsages ?? []) as ExamUsageRow[],
     exams: (exams ?? []) as ExamRow[],
+    errorItems: (errorItems ?? []) as ErrorItemRow[],
+    textbookBatches: (textbookBatches ?? []) as TextbookVocabBatchRow[],
+    tuitionPayments: (tuitionPayments ?? []) as TuitionPaymentRow[],
   };
 }
 

@@ -1,11 +1,10 @@
 "use client";
 
-import { Fragment, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckSquare, FileEdit, Pencil, Trash2 } from "lucide-react";
-import { deleteNoteAction } from "@/app/actions/sessions";
-import { SessionNoteEditor } from "@/components/sessions/session-note-editor";
+import { CheckSquare, Pencil, Trash2 } from "lucide-react";
+import { deleteSessionAction } from "@/app/actions/sessions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,10 +34,7 @@ export function StudentSessionsTable({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
-  const [confirmDeleteNoteId, setConfirmDeleteNoteId] = useState<string | null>(
-    null
-  );
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const noteBySession = new Map<string, NoteRow>();
@@ -48,26 +44,20 @@ export function StudentSessionsTable({
     }
   }
 
-  function handleDeleteNote(note: NoteRow) {
-    if (confirmDeleteNoteId !== note.id) {
-      setConfirmDeleteNoteId(note.id);
+  function handleDeleteSession(sessionId: string) {
+    if (confirmDeleteId !== sessionId) {
+      setConfirmDeleteId(sessionId);
       return;
     }
+
     setError(null);
     startTransition(async () => {
-      const res = await deleteNoteAction({
-        noteId: note.id,
-        studentId,
-        sessionId: note.session_id,
-      });
+      const res = await deleteSessionAction({ sessionId, studentId });
       if (!res.ok) {
-        setError(res.error ?? "Không xóa được ghi chú.");
+        setError(res.error ?? "Không xóa được buổi học.");
         return;
       }
-      setConfirmDeleteNoteId(null);
-      if (editingSessionId === note.session_id) {
-        setEditingSessionId(null);
-      }
+      setConfirmDeleteId(null);
       router.refresh();
     });
   }
@@ -97,8 +87,8 @@ export function StudentSessionsTable({
                   colSpan={4}
                   className="py-6 text-center text-muted-foreground"
                 >
-                  Chưa có buổi học nào. Bấm &ldquo;+ Tạo buổi hôm nay&rdquo; ở
-                  trên.
+                  Chưa có buổi học nào. Bấm &ldquo;+ Tạo buổi học&rdquo; để chọn
+                  ngày và bắt đầu ghi chú.
                 </TableCell>
               </TableRow>
             ) : (
@@ -116,142 +106,88 @@ export function StudentSessionsTable({
                 const hasApproved = sessionAssessments.some(
                   (a) => a.status === "approved"
                 );
-                const isEditingNote = editingSessionId === session.id;
+                const isConfirming = confirmDeleteId === session.id;
 
                 return (
-                  <Fragment key={session.id}>
-                    <TableRow>
-                      <TableCell className="font-medium align-top">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span>
-                            {session.session_type === "intake"
-                              ? `Buổi ${session.session_number} (Đầu vào)`
-                              : `Buổi ${session.session_number}`}
-                          </span>
-                          {hasDraft ? (
-                            <Badge variant="outline">Có nháp AI</Badge>
-                          ) : hasApproved ? (
-                            <Badge variant="secondary">Đã duyệt</Badge>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                      <TableCell className="align-top tabular-nums text-xs text-muted-foreground">
-                        <div className="font-medium text-foreground">
-                          {formatIsoDateVN(session.session_date)}
-                        </div>
-                        <div>
-                          Phase {session.phase_number ?? "—"} · Tuần{" "}
-                          {session.week_number ?? "—"}
-                        </div>
-                      </TableCell>
-                      <TableCell className="max-w-sm align-top whitespace-normal text-xs">
-                        {sessionNote ? (
-                          <p className="line-clamp-3 whitespace-pre-wrap text-foreground">
-                            {sessionNote.content}
-                          </p>
-                        ) : (
-                          <p className="italic text-muted-foreground">
-                            Chưa có ghi chú cho buổi này
-                          </p>
-                        )}
-                        <p className="mt-1 tabular-nums text-muted-foreground">
-                          {subsCount} bài làm đính kèm
+                  <TableRow key={session.id}>
+                    <TableCell className="align-top font-medium">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>
+                          {session.session_type === "intake"
+                            ? `Buổi ${session.session_number} (Đầu vào)`
+                            : `Buổi ${session.session_number}`}
+                        </span>
+                        {hasDraft ? (
+                          <Badge variant="outline">Có nháp AI</Badge>
+                        ) : hasApproved ? (
+                          <Badge variant="secondary">Đã duyệt</Badge>
+                        ) : null}
+                      </div>
+                    </TableCell>
+                    <TableCell className="align-top tabular-nums text-xs text-muted-foreground">
+                      <div className="font-medium text-foreground">
+                        {formatIsoDateVN(session.session_date)}
+                      </div>
+                      <div>
+                        Phase {session.phase_number ?? "—"} · Tuần{" "}
+                        {session.week_number ?? "—"}
+                      </div>
+                    </TableCell>
+                    <TableCell className="max-w-sm align-top whitespace-normal text-xs">
+                      {sessionNote ? (
+                        <p className="line-clamp-3 whitespace-pre-wrap text-foreground">
+                          {sessionNote.content}
                         </p>
-                      </TableCell>
-                      <TableCell className="align-top">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Button
-                            type="button"
-                            variant={isEditingNote ? "secondary" : "outline"}
-                            size="sm"
-                            onClick={() => {
-                              setConfirmDeleteNoteId(null);
-                              setEditingSessionId(
-                                isEditingNote ? null : session.id
-                              );
-                            }}
-                            className="min-h-9 cursor-pointer text-xs"
+                      ) : (
+                        <p className="italic text-muted-foreground">
+                          Chưa có ghi chú cho buổi này
+                        </p>
+                      )}
+                      <p className="mt-1 tabular-nums text-muted-foreground">
+                        {subsCount} bài làm đính kèm
+                      </p>
+                    </TableCell>
+                    <TableCell className="align-top">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link
+                          href={`/students/${studentId}/sessions/${session.id}`}
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+                        >
+                          <Pencil className="size-3.5" aria-hidden="true" />
+                          Sửa
+                        </Link>
+                        <Link
+                          href={`/students/${studentId}/sessions/${session.id}/live`}
+                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
+                        >
+                          120p
+                        </Link>
+                        {sessionAssessments.length > 0 ? (
+                          <Link
+                            href={`/students/${studentId}/sessions/${session.id}/review`}
+                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
                           >
-                            <Pencil
-                              data-icon="inline-start"
+                            <CheckSquare
+                              className="size-3.5 text-primary"
                               aria-hidden="true"
                             />
-                            {isEditingNote
-                              ? "Đóng sửa"
-                              : sessionNote
-                                ? "Sửa ghi chú"
-                                : "Viết ghi chú"}
-                          </Button>
-                          {sessionNote ? (
-                            <Button
-                              type="button"
-                              variant={
-                                confirmDeleteNoteId === sessionNote.id
-                                  ? "destructive"
-                                  : "outline"
-                              }
-                              size="sm"
-                              disabled={isPending}
-                              onClick={() => handleDeleteNote(sessionNote)}
-                              className="min-h-9 cursor-pointer text-xs"
-                            >
-                              <Trash2
-                                data-icon="inline-start"
-                                aria-hidden="true"
-                              />
-                              {confirmDeleteNoteId === sessionNote.id
-                                ? "Xác nhận xóa"
-                                : "Xóa"}
-                            </Button>
-                          ) : null}
-                          <Link
-                            href={`/students/${studentId}/sessions/${session.id}`}
-                            className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-                          >
-                            <FileEdit
-                              className="size-3.5"
-                              aria-hidden="true"
-                            />
-                            Mở buổi &amp; AI
+                            Duyệt
                           </Link>
-                          <Link
-                            href={`/students/${studentId}/sessions/${session.id}/live`}
-                            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
-                          >
-                            120p
-                          </Link>
-                          {sessionAssessments.length > 0 ? (
-                            <Link
-                              href={`/students/${studentId}/sessions/${session.id}/review`}
-                              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-muted"
-                            >
-                              <CheckSquare
-                                className="size-3.5 text-primary"
-                                aria-hidden="true"
-                              />
-                              Duyệt
-                            </Link>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                    {isEditingNote ? (
-                      <TableRow className="bg-muted/25 hover:bg-muted/25">
-                        <TableCell colSpan={4} className="p-4 whitespace-normal">
-                          <SessionNoteEditor
-                            key={`${session.id}-${sessionNote?.updated_at ?? "new"}`}
-                            studentId={studentId}
-                            sessionId={session.id}
-                            note={sessionNote}
-                            isIntakeSession={session.session_type === "intake"}
-                            defaultEditing
-                            rows={7}
-                            onDone={() => setEditingSessionId(null)}
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ) : null}
-                  </Fragment>
+                        ) : null}
+                        <Button
+                          type="button"
+                          variant={isConfirming ? "destructive" : "outline"}
+                          size="sm"
+                          disabled={isPending}
+                          onClick={() => handleDeleteSession(session.id)}
+                          className="min-h-9 cursor-pointer text-xs"
+                        >
+                          <Trash2 data-icon="inline-start" aria-hidden="true" />
+                          {isConfirming ? "Xác nhận xóa buổi" : "Xóa"}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
                 );
               })
             )}

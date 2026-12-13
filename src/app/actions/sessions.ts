@@ -9,6 +9,7 @@ import {
   createSessionSchema,
   createSubmissionSchema,
   deleteSessionNoteSchema,
+  deleteSessionSchema,
   requestUploadUrlSchema,
   saveSessionNoteSchema,
   updateSessionAgendaSchema,
@@ -138,6 +139,7 @@ export async function createSessionAction(rawInput: unknown): Promise<{
     });
 
     revalidatePath("/");
+    revalidatePath("/students");
     revalidatePath(`/students/${student.id}`);
     revalidatePath("/quick-log");
     revalidatePath("/schedule");
@@ -147,6 +149,59 @@ export async function createSessionAction(rawInput: unknown): Promise<{
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Lỗi tạo buổi học mới.",
+    };
+  }
+}
+
+/** Xóa hoàn toàn 1 buổi học (xóa 1 hàng, kèm xóa file bài làm trong Storage). */
+export async function deleteSessionAction(
+  rawInput: unknown
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const parsed = deleteSessionSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return { ok: false, error: "Thông tin buổi học cần xóa không hợp lệ." };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const { sessionId, studentId } = parsed.data;
+
+    const { data: subs } = await supabase
+      .from("submissions")
+      .select("storage_path")
+      .eq("session_id", sessionId)
+      .eq("student_id", studentId)
+      .eq("owner_id", userId);
+
+    const storagePaths = (subs ?? [])
+      .map((row) => row.storage_path)
+      .filter((p): p is string => typeof p === "string" && p.length > 0);
+
+    if (storagePaths.length > 0) {
+      await supabase.storage.from("tutor-files").remove(storagePaths);
+    }
+
+    const { error } = await supabase
+      .from("sessions")
+      .delete()
+      .eq("id", sessionId)
+      .eq("student_id", studentId)
+      .eq("owner_id", userId);
+
+    if (error) {
+      return { ok: false, error: `Không xóa được buổi học: ${error.message}` };
+    }
+
+    revalidatePath("/");
+    revalidatePath("/students");
+    revalidatePath(`/students/${studentId}`);
+    revalidatePath("/quick-log");
+    revalidatePath("/schedule");
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi xóa buổi học.",
     };
   }
 }

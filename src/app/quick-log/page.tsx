@@ -51,8 +51,8 @@ async function QuickLogContent() {
             Ghi chú buổi học &amp; bài làm
           </h1>
           <p className="text-sm text-muted-foreground">
-            Chọn buổi học gần nhất hoặc tạo buổi mới hôm nay để viết ghi chú
-            chung (ESL + AEAS) và upload bài làm (tối đa 2 thao tác).
+            Chọn buổi học gần nhất hoặc tạo buổi học cho ngày bất kỳ để viết ghi
+            chú chung (ESL + AEAS) và upload bài làm (tối đa 2 thao tác).
           </p>
         </div>
 
@@ -111,7 +111,7 @@ async function QuickLogContent() {
                     <CreateSessionButton
                       studentId={student.id}
                       subjectIds={studentSubjects.map((s) => s.id)}
-                      label="+ Tạo buổi mới hôm nay & ghi chú"
+                      label="+ Tạo buổi học & ghi chú"
                     />
                   </CardContent>
                 </Card>

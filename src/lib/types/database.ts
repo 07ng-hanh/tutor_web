@@ -32,6 +32,8 @@ export interface StudentRow {
   end_date: string | null;
   notes: string | null;
   is_demo: boolean;
+  tuition_rate_vnd: number;
+  tuition_billing_note: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -283,6 +285,75 @@ export interface AssessmentRow {
   evidence: Record<string, unknown>;
   summary: string | null;
   approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ErrorItemCategory =
+  | "grammar"
+  | "vocab"
+  | "pronunciation"
+  | "writing"
+  | "aeas"
+  | "fluency";
+
+export type ErrorItemStatus = "active" | "improving" | "resolved";
+
+export interface ErrorItemRow {
+  id: string;
+  owner_id: string;
+  student_id: string;
+  subject_id: string | null;
+  session_id: string | null;
+  assessment_id: string | null;
+  category: ErrorItemCategory;
+  error_pattern: string;
+  student_quote: string | null;
+  correction: string | null;
+  occurrence_count: number;
+  status: ErrorItemStatus;
+  last_seen_date: string;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TextbookVocabExtractedItem {
+  word: string;
+  partOfSpeech: string;
+  meaningVi: string;
+  cefrLevel: string;
+  exampleSentence: string;
+  topic: string;
+}
+
+export interface TextbookVocabBatchRow {
+  id: string;
+  owner_id: string;
+  student_id: string;
+  subject_id: string | null;
+  source_title: string;
+  raw_excerpt: string | null;
+  storage_path: string | null;
+  status: "draft" | "approved";
+  items: TextbookVocabExtractedItem[];
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type TuitionPaymentStatus = "unpaid" | "partial" | "paid";
+
+export interface TuitionPaymentRow {
+  id: string;
+  owner_id: string;
+  student_id: string;
+  period_label: string;
+  sessions_count: number;
+  amount_vnd: number;
+  status: TuitionPaymentStatus;
+  paid_date: string | null;
+  note: string | null;
   created_at: string;
   updated_at: string;
 }

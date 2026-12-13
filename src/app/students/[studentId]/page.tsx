@@ -8,6 +8,8 @@ import {
   FileText,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { ErrorBankPanel } from "@/components/errors/error-bank-panel";
+import { DataExportCard } from "@/components/export/data-export-card";
 import { AssignmentsPanel } from "@/components/homework/assignments-panel";
 import { AdjustmentSuggestionsCard } from "@/components/intake/adjustment-suggestions-card";
 import { ExpectedActualTable } from "@/components/plan/expected-actual-table";
@@ -17,6 +19,8 @@ import { AddSubjectDialog } from "@/components/students/add-subject-dialog";
 import { CreateSessionButton } from "@/components/students/create-session-button";
 import { DeleteStudentDialog } from "@/components/students/delete-student-dialog";
 import { StudentSessionsTable } from "@/components/students/student-sessions-table";
+import { TuitionPanel } from "@/components/tuition/tuition-panel";
+import { TextbookExtractPanel } from "@/components/vocab/textbook-extract-panel";
 import { VocabFsrsPanel } from "@/components/vocab/vocab-fsrs-panel";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -41,6 +45,7 @@ import {
   formatShortRangeVN,
   getTodayIsoDateVN,
 } from "@/lib/date-utils";
+import { isGeminiConfigured } from "@/lib/env";
 import { buildIntakeSuggestions } from "@/lib/intake-suggestions";
 import { buildSubjectComparison } from "@/lib/progress-comparison";
 import { fetchStudentDetailData } from "@/lib/queries/tutor-data";
@@ -73,7 +78,12 @@ async function StudentDetailContent({
     reports,
     assignments,
     vocabCards,
+    errorItems,
+    textbookBatches,
+    tuitionPayments,
   } = detail;
+
+  const geminiConfigured = isGeminiConfigured();
 
   const todayIso = getTodayIsoDateVN();
   const templateMap = new Map(templates.map((t) => [t.id, t]));
@@ -231,6 +241,18 @@ async function StudentDetailContent({
               Từ vựng ({vocabCards.length})
             </TabsTrigger>
             <TabsTrigger
+              value="errors"
+              className="min-h-9 cursor-pointer px-3"
+            >
+              Ngân hàng lỗi ({errorItems.length})
+            </TabsTrigger>
+            <TabsTrigger
+              value="tuition"
+              className="min-h-9 cursor-pointer px-3"
+            >
+              Học phí ({tuitionPayments.length})
+            </TabsTrigger>
+            <TabsTrigger
               value="reports"
               className="min-h-9 cursor-pointer px-3"
             >
@@ -306,15 +328,23 @@ async function StudentDetailContent({
           {/* Tab 3: Danh sách buổi học & ghi chú/bài làm */}
           <TabsContent value="sessions" className="mt-4">
             <Card>
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Lịch sử buổi học, ghi chú &amp; duyệt feedback
-                </CardTitle>
-                <CardDescription>
-                  Mỗi buổi có 1 ghi chú chung (ESL + AEAS). Bạn có thể sửa/xóa
-                  ghi chú ngay tại đây hoặc mở chi tiết buổi để upload bài làm
-                  và phân tích AI.
-                </CardDescription>
+              <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">
+                    Lịch sử buổi học, ghi chú &amp; duyệt feedback
+                  </CardTitle>
+                  <CardDescription>
+                    Mỗi buổi có 1 ghi chú chung (ESL + AEAS). Bấm{" "}
+                    <strong>Sửa</strong> để mở thẳng trang ghi chú của buổi,{" "}
+                    <strong>Xóa</strong> để xóa 1 hàng buổi học, hoặc chọn ngày
+                    bất kỳ khi tạo buổi mới.
+                  </CardDescription>
+                </div>
+                <CreateSessionButton
+                  studentId={student.id}
+                  subjectIds={subjects.map((s) => s.id)}
+                  label="+ Tạo buổi học"
+                />
               </CardHeader>
               <CardContent>
                 <StudentSessionsTable
@@ -596,11 +626,34 @@ async function StudentDetailContent({
             />
           </TabsContent>
 
-          <TabsContent value="vocab" className="mt-4">
+          <TabsContent value="vocab" className="mt-4 flex flex-col gap-5">
+            <TextbookExtractPanel
+              studentId={student.id}
+              subjects={subjects}
+              batches={textbookBatches}
+              geminiConfigured={geminiConfigured}
+            />
             <VocabFsrsPanel
               studentId={student.id}
               subjects={subjects}
               cards={vocabCards}
+            />
+          </TabsContent>
+
+          <TabsContent value="errors" className="mt-4">
+            <ErrorBankPanel
+              studentId={student.id}
+              studentCode={student.student_code}
+              errorItems={errorItems}
+              geminiConfigured={geminiConfigured}
+            />
+          </TabsContent>
+
+          <TabsContent value="tuition" className="mt-4">
+            <TuitionPanel
+              student={student}
+              sessions={sessions}
+              payments={tuitionPayments}
             />
           </TabsContent>
 
@@ -613,6 +666,12 @@ async function StudentDetailContent({
             />
           </TabsContent>
         </Tabs>
+
+        {/* Sao lưu & Xuất dữ liệu (CSV / JSON) */}
+        <DataExportCard
+          studentId={student.id}
+          studentCode={student.student_code}
+        />
 
         {/* Vùng nguy hiểm: xóa toàn bộ dữ liệu học sinh */}
         <Card className="border-destructive/30">

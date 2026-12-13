@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarDays, ClipboardEdit, Play } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
+import { DataExportCard } from "@/components/export/data-export-card";
 import { CreateSessionButton } from "@/components/students/create-session-button";
 import { CreateStudentDialog } from "@/components/students/create-student-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -212,6 +213,8 @@ async function StudentsDirectoryContent() {
             )}
           </CardContent>
         </Card>
+
+        <DataExportCard />
       </div>
     </AppShell>
   );

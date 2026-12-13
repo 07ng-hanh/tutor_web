@@ -105,6 +105,11 @@ export const appendSessionNoteSchema = z.object({
     .max(10000, "Mỗi lần thêm tối đa 10.000 ký tự."),
 });
 
+export const deleteSessionSchema = z.object({
+  sessionId: z.string().uuid(),
+  studentId: z.string().uuid(),
+});
+
 export const deleteSessionNoteSchema = z.object({
   noteId: z.string().uuid(),
   sessionId: z.string().uuid(),
