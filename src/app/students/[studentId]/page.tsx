@@ -52,12 +52,29 @@ import { fetchStudentDetailData } from "@/lib/queries/tutor-data";
 import type { AeasMetrics, EslMetrics } from "@/lib/schemas/assessment";
 import { requireOwner } from "@/lib/supabase/auth";
 
+const ALLOWED_STUDENT_TABS = new Set([
+  "plan",
+  "comparison",
+  "sessions",
+  "vocab",
+  "errors",
+  "homework",
+  "tuition",
+  "reports",
+  "intake",
+  "subjects",
+]);
+
 async function StudentDetailContent({
   params,
+  searchParams,
 }: {
   params: Promise<{ studentId: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
-  const { studentId } = await params;
+  const [{ studentId }, query] = await Promise.all([params, searchParams]);
+  const initialTab =
+    query.tab && ALLOWED_STUDENT_TABS.has(query.tab) ? query.tab : "plan";
   const { supabase, userId, email } = await requireOwner();
   const detail = await fetchStudentDetailData(supabase, userId, studentId);
 
@@ -123,7 +140,13 @@ async function StudentDetailContent({
   return (
     <AppShell
       ownerEmail={email}
-      activeNav="students"
+      activeNav={
+        initialTab === "vocab"
+          ? "vocab"
+          : initialTab === "errors"
+            ? "errors"
+            : "students"
+      }
       primaryStudentId={student.id}
     >
       <div className="flex flex-col gap-6">
@@ -211,61 +234,67 @@ async function StudentDetailContent({
           </Alert>
         ) : null}
 
-        <Tabs defaultValue="plan">
-          <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
-            <TabsTrigger value="plan" className="min-h-9 cursor-pointer px-3">
+        <Tabs key={initialTab} defaultValue={initialTab}>
+          <TabsList className="grid h-auto! w-full grid-cols-2 gap-1.5 rounded-xl border bg-muted/60 p-1.5 sm:flex sm:flex-wrap sm:items-center sm:justify-start">
+            <TabsTrigger
+              value="plan"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
+            >
               Lộ trình (Plan)
             </TabsTrigger>
             <TabsTrigger
               value="comparison"
-              className="min-h-9 cursor-pointer px-3"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
             >
               Expected vs Actual
             </TabsTrigger>
             <TabsTrigger
               value="sessions"
-              className="min-h-9 cursor-pointer px-3"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
             >
               Buổi học ({sessions.length})
             </TabsTrigger>
             <TabsTrigger
-              value="homework"
-              className="min-h-9 cursor-pointer px-3"
-            >
-              Bài về nhà ({assignments.length})
-            </TabsTrigger>
-            <TabsTrigger
               value="vocab"
-              className="min-h-9 cursor-pointer px-3"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
             >
               Từ vựng ({vocabCards.length})
             </TabsTrigger>
             <TabsTrigger
               value="errors"
-              className="min-h-9 cursor-pointer px-3"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
             >
               Ngân hàng lỗi ({errorItems.length})
             </TabsTrigger>
             <TabsTrigger
+              value="homework"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
+            >
+              Bài về nhà ({assignments.length})
+            </TabsTrigger>
+            <TabsTrigger
               value="tuition"
-              className="min-h-9 cursor-pointer px-3"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
             >
               Học phí ({tuitionPayments.length})
             </TabsTrigger>
             <TabsTrigger
               value="reports"
-              className="min-h-9 cursor-pointer px-3"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
             >
               Báo cáo ({reports.length})
             </TabsTrigger>
             <TabsTrigger
+              value="intake"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
+            >
+              Đầu vào
+            </TabsTrigger>
+            <TabsTrigger
               value="subjects"
-              className="min-h-9 cursor-pointer px-3"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
             >
               Môn &amp; Template
-            </TabsTrigger>
-            <TabsTrigger value="intake" className="min-h-9 cursor-pointer px-3">
-              Đầu vào
             </TabsTrigger>
           </TabsList>
 
@@ -699,8 +728,10 @@ async function StudentDetailContent({
 
 export default function StudentDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ studentId: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }) {
   return (
     <Suspense
@@ -710,7 +741,7 @@ export default function StudentDetailPage({
         </div>
       }
     >
-      <StudentDetailContent params={params} />
+      <StudentDetailContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

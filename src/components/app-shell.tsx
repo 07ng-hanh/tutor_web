@@ -1,10 +1,12 @@
 import Link from "next/link";
 import {
+  AlertCircle,
   BookOpenCheck,
   CalendarDays,
   ClipboardEdit,
   FolderKanban,
   Home,
+  Languages,
   LogOut,
   Users,
 } from "lucide-react";
@@ -14,7 +16,14 @@ import { Button } from "@/components/ui/button";
 
 interface AppShellProps {
   ownerEmail: string;
-  activeNav: "dashboard" | "quick-log" | "students" | "schedule" | "exams";
+  activeNav:
+    | "dashboard"
+    | "quick-log"
+    | "students"
+    | "vocab"
+    | "errors"
+    | "schedule"
+    | "exams";
   primaryStudentId?: string;
   children: React.ReactNode;
 }
@@ -22,9 +31,16 @@ interface AppShellProps {
 export function AppShell({
   ownerEmail,
   activeNav,
+  primaryStudentId,
   children,
 }: AppShellProps) {
   const studentHref = "/students";
+  const vocabHref = primaryStudentId
+    ? `/students/${primaryStudentId}?tab=vocab`
+    : "/students";
+  const errorsHref = primaryStudentId
+    ? `/students/${primaryStudentId}?tab=errors`
+    : "/students";
 
   return (
     <div className="flex min-h-dvh flex-col bg-background">
@@ -64,7 +80,7 @@ export function AppShell({
               </Link>
               <Link
                 href={studentHref}
-                className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors ${
                   activeNav === "students"
                     ? "bg-accent text-primary"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -74,8 +90,30 @@ export function AppShell({
                 Học sinh
               </Link>
               <Link
+                href={vocabHref}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors ${
+                  activeNav === "vocab"
+                    ? "bg-accent text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <Languages className="size-4" aria-hidden="true" />
+                Từ vựng
+              </Link>
+              <Link
+                href={errorsHref}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors ${
+                  activeNav === "errors"
+                    ? "bg-accent text-primary"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                <AlertCircle className="size-4" aria-hidden="true" />
+                Lỗi lặp
+              </Link>
+              <Link
                 href="/schedule"
-                className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors ${
                   activeNav === "schedule"
                     ? "bg-accent text-primary"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -86,7 +124,7 @@ export function AppShell({
               </Link>
               <Link
                 href="/exams"
-                className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${
+                className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium transition-colors ${
                   activeNav === "exams"
                     ? "bg-accent text-primary"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -101,7 +139,7 @@ export function AppShell({
           <div className="flex items-center gap-2">
             <ThemeToggle />
             <span
-              className="hidden max-w-48 truncate text-xs text-muted-foreground sm:inline"
+              className="hidden max-w-40 truncate text-xs text-muted-foreground xl:inline"
               title={ownerEmail}
             >
               {ownerEmail}

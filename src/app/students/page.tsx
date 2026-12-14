@@ -203,6 +203,23 @@ async function StudentsDirectoryContent() {
                                 />
                               )}
                             </div>
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              {[
+                                { tab: "sessions", label: "Buổi học" },
+                                { tab: "vocab", label: "Từ vựng" },
+                                { tab: "errors", label: "Ngân hàng lỗi" },
+                                { tab: "tuition", label: "Học phí" },
+                                { tab: "reports", label: "Báo cáo A4" },
+                              ].map((shortcut) => (
+                                <Link
+                                  key={shortcut.tab}
+                                  href={`/students/${item.student.id}?tab=${shortcut.tab}`}
+                                  className="inline-flex min-h-8 items-center rounded-md border border-border/70 bg-muted/40 px-2.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-accent hover:text-primary"
+                                >
+                                  {shortcut.label}
+                                </Link>
+                              ))}
+                            </div>
                           </TableCell>
                         </TableRow>
                       );

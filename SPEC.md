@@ -9,7 +9,7 @@ Xây dựng web cá nhân cho **MỘT người dùng duy nhất** (một gia sư
 
 Học sinh đầu tiên:
 - Học **2 môn riêng**: `ESL` và `AEAS` (mỗi môn tham chiếu một template tham số riêng; khi xuất báo cáo A4 ở MVP-2 sẽ gộp cả 2 môn trên một trang).
-- Thời gian: `14/12/2026` đến `28/02/2027`, trình độ đầu vào mục tiêu `A2–B1`.
+- Thời gian: `12/12/2026` đến `01/03/2027` (4 buổi/tuần), trình độ đầu vào mục tiêu `A2–B1`.
 - Mô hình dữ liệu hỗ trợ nhiều học sinh và nhiều môn ngay từ đầu.
 
 ## 2. Ràng buộc bắt buộc
@@ -36,7 +36,7 @@ Học sinh đầu tiên:
 - `subjects`: Môn học của từng học sinh, tham chiếu `subject_templates`, cho phép mở rộng `custom_parameters`.
 - `plans` & `plan_phases`: Lộ trình các phase 2 tuần của từng học sinh + môn (thời gian, vocabulary, grammar, skills, assessment, trạng thái `on_track` / `delayed` / `completed`, `expected_metrics`).
 - `sessions` & `session_subjects`: Buổi học (gắn 1 hoặc nhiều môn trong cùng buổi, ví dụ Buổi 1 đánh giá đầu vào cả `ESL` và `AEAS`).
-- `notes`: Ghi chú thô theo buổi, gắn phân loại (`listening`, `speaking`, `reading`, `writing`, `vocab`, `grammar`, `aeas`, `homework`, `general`).
+- `notes`: 1 ghi chú chung duy nhất cho mỗi buổi học (dạy gộp `ESL` + `AEAS`).
 - `submissions`: Bài làm của học sinh (ảnh bài viết tay, PDF, text dán trực tiếp, audio đề tham chiếu lưu private Storage).
 - `assessments`: Đánh giá theo buổi + môn (`is_intake`, `status`: `draft` | `approved`, `metrics`, `evidence`, `summary`).
 - *(Các module sau)*: `assignments`, `vocab_cards`, `error_items`, `exams`, `reports`.
