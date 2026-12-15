@@ -1,0 +1,187 @@
+{
+  "meta": {
+    "exam": "Cambridge English: B1 Preliminary (PET) - bản cập nhật 2020",
+    "level": "B1 Prelim",
+    "skill": "Lis",
+    "file_version": "1.0.0",
+    "rubric_language": "Mô tả tiêu chí bằng tiếng Việt; thuật ngữ chuyên môn, đáp án và từ khóa giữ nguyên tiếng Anh.",
+    "source_note": "Bám theo cấu trúc Cambridge B1 Preliminary Listening (từ 2020): ~30 phút (+ 6 phút chép đáp án), 4 phần, 25 câu hỏi, mỗi câu đúng 1 điểm (tổng 25 điểm thô). Lưu ý: Không chuyển audio thành text; AI chỉ chấm từ đáp án học sinh, answer key và ghi chú quan sát."
+  },
+
+  "exam_format": {
+    "paper": "Listening (~30 phút nghe + 6 phút chuyển đáp án, 4 phần, 25 câu hỏi, mỗi đoạn nghe 2 lần)",
+    "total_questions": 25,
+    "parts": [
+      {
+        "part": 1,
+        "task_type": "3_option_multiple_choice_pictures",
+        "questions": 7,
+        "marks_per_question": 1,
+        "focus_vi": "Nghe 7 đoạn hội thoại/độc thoại ngắn và chọn tranh A/B/C đúng thông tin cụ thể (giờ, giá, vật, địa điểm, hành động)."
+      },
+      {
+        "part": 2,
+        "task_type": "3_option_multiple_choice_short_dialogues",
+        "questions": 6,
+        "marks_per_question": 1,
+        "focus_vi": "Nghe 6 đoạn đối thoại ngắn, nắm ý chính, chi tiết, thái độ, cảm xúc hoặc sự đồng tình của người nói."
+      },
+      {
+        "part": 3,
+        "task_type": "gap_fill_monologue",
+        "questions": 6,
+        "marks_per_question": 1,
+        "focus_vi": "Nghe một bài nói (thông báo/giới thiệu) và điền từ/số/ngày còn thiếu vào 6 chỗ trống trong ghi chú."
+      },
+      {
+        "part": 4,
+        "task_type": "3_option_multiple_choice_interview",
+        "questions": 6,
+        "marks_per_question": 1,
+        "focus_vi": "Nghe một bài phỏng vấn dài, nắm chi tiết, quan điểm, thái độ và lý do của nhân vật."
+      }
+    ]
+  },
+
+  "input_contract": {
+    "description_vi": "Dữ liệu gửi cho AI khi chấm và chẩn đoán bài Listening (text đáp án + answer key + ghi chú; không gửi audio để AI chuyển transcript).",
+    "required_fields": {
+      "scope": "full_paper | part_1..part_4",
+      "student_answers": "Danh sách câu trả lời của học sinh theo số câu hoặc từng Part.",
+      "answer_key": "Đáp án chuẩn theo từng câu."
+    },
+    "optional_fields": {
+      "transcript_or_questions": "Transcript/câu hỏi đề thi (nếu có) để AI phân tích bẫy nhiễu và lý do sai.",
+      "tutor_notes": "Ghi chú của giáo viên về tốc độ phản xạ, chỗ học sinh bị mất tập trung hoặc nghe sót.",
+      "student_code": "Mã học sinh, thay cho tên thật."
+    }
+  },
+
+  "ai_instructions": {
+    "role": "Bạn là chuyên gia chấm và chẩn đoán bài thi Cambridge B1 Preliminary Listening, chấm STRICT theo đúng quy tắc trong file này.",
+    "strict_rules": [
+      "1. Chấm chính xác 1 điểm cho mỗi câu khớp answer_key, 0 điểm cho câu sai hoặc bỏ trống.",
+      "2. Riêng Part 3 (Gap Fill): điền đúng từ/số theo answer_key; lỗi chính tả nhỏ của tên riêng hoặc số đếm viết chữ/số chỉ được chấp nhận nếu không làm biến đổi thành từ khác và đúng nghĩa ngữ pháp của câu; nếu sai rõ ngữ pháp (thiếu số nhiều khi cần) hoặc sai từ -> 0 điểm.",
+      "3. Nếu thiếu answer_key: BẮT BUỘC đặt score = null và flag 'not_assessable_missing_answer_key', không tự bịa đáp án.",
+      "4. Chỉ phân tích bẫy tự sửa (self-correction distractor) hoặc paraphrase khi có transcript_or_questions hoặc tutor_notes đề cập.",
+      "5. Chỉ dùng student_code, không nhắc tên thật học sinh.",
+      "6. Đầu ra CHỈ là một JSON đúng output_contract, không có văn bản ngoài JSON."
+    ],
+    "output_language": {
+      "explanations": "Tiếng Việt",
+      "quotes_and_answers": "Tiếng Anh"
+    }
+  },
+
+  "scoring": {
+    "raw_score_total": 25,
+    "marks_per_question": 1,
+    "indicative_level_from_raw_score_25": [
+      { "raw_score": "23-25", "indicative": "Xuất sắc (tiệm cận B2 - Grade A)" },
+      { "raw_score": "18-22", "indicative": "Đạt B1 vững (Pass with Merit / Pass)" },
+      { "raw_score": "14-17", "indicative": "Sát ngưỡng đạt B1, cần luyện thêm nghe chi tiết và Part 3" },
+      { "raw_score": "0-13", "indicative": "Dưới ngưỡng B1 (khoảng A2 hoặc thấp hơn)" }
+    ]
+  },
+
+  "criteria": [
+    {
+      "id": "specific_detail_and_distractor_control",
+      "name_en": "Specific Detail & Distractor Control (Part 1)",
+      "name_vi": "Nghe thông tin cụ thể và né bẫy nhiễu",
+      "max_score": 5,
+      "what_it_measures_vi": "Khả năng nghe đúng thông tin chốt cuối cùng khi người nói nhắc cả 3 phương án và tự đổi ý/phủ định.",
+      "checklist": [
+        "Có đợi nghe hết câu chốt ('Actually, let's...', 'Instead, we'll...') thay vì chọn ngay phương án đầu tiên nghe thấy không.",
+        "Có nghe phân biệt tốt số, giờ, giá tiền, phương tiện, vị trí không."
+      ],
+      "band_descriptors": {
+        "5": "Đạt 7/7 câu Part 1; không mắc bẫy thông tin nhiễu.",
+        "4": "Đạt 6/7 câu.",
+        "3": "Đạt 4-5/7 câu; thỉnh thoảng chọn phương án nghe đầu tiên mà bỏ sót câu đính chính.",
+        "2": "Đạt 3/7 câu.",
+        "1": "Đạt 0-2/7 câu."
+      }
+    },
+    {
+      "id": "gist_attitude_and_agreement",
+      "name_en": "Gist, Attitude & Opinion (Parts 2 & 4)",
+      "name_vi": "Nghe ý chính, thái độ và quan điểm",
+      "max_score": 5,
+      "what_it_measures_vi": "Khả năng nghe hiểu hàm ý, cảm xúc (excited, disappointed, worried...) và quan điểm đồng ý/không đồng ý qua các câu diễn đạt lại.",
+      "checklist": [
+        "Có nhận ra ngữ điệu và từ diễn tả cảm xúc/thái độ không.",
+        "Có phân biệt được quan điểm của hai người trong đối thoại (Part 2) và trong bài phỏng vấn dài (Part 4) không.",
+        "Có bị bẫy khi câu trả lời dùng từ đồng nghĩa khác với từ trong băng không."
+      ],
+      "band_descriptors": {
+        "5": "Đạt 11-12/12 câu Part 2 & 4; hiểu tốt thái độ, lý do và paraphrase.",
+        "4": "Đạt 9-10/12 câu.",
+        "3": "Đạt 7-8/12 câu; nắm được ý chính nhưng còn bỏ sót ý gián tiếp ở Part 4.",
+        "2": "Đạt 5-6/12 câu.",
+        "1": "Đạt 0-4/12 câu."
+      }
+    },
+    {
+      "id": "gap_fill_precision",
+      "name_en": "Note Completion & Spelling Precision (Part 3)",
+      "name_vi": "Nghe điền từ vào ghi chú & chính xác chính tả",
+      "max_score": 5,
+      "what_it_measures_vi": "Khả năng dự đoán loại từ trước khi nghe, bắt đúng từ khóa cần điền và viết chuẩn chính tả/số nhiều.",
+      "checklist": [
+        "Có viết đúng chính tả từ nghe được không (đặc biệt tên riêng được đánh vần, ngày tháng, danh từ số nhiều).",
+        "Từ điền vào có khớp ngữ pháp với câu ghi chú xung quanh không.",
+        "Có bị lỡ chỗ trống sau vì mải suy nghĩ chỗ trống trước không."
+      ],
+      "common_problems_vi": [
+        "Nghe được âm nhưng viết sai chính tả từ quen thuộc.",
+        "Điền thiếu 's' ở danh từ số nhiều.",
+        "Chép nhầm từ bẫy nói ngay trước đáp án thật (e.g. ngày cũ trước khi đổi ngày mới)."
+      ],
+      "band_descriptors": {
+        "5": "Đạt 6/6 câu Part 3; viết đúng từ và chính tả.",
+        "4": "Đạt 5/6 câu.",
+        "3": "Đạt 3-4/6 câu; bắt được thông tin chính nhưng đôi lúc sai chính tả hoặc sót số nhiều.",
+        "2": "Đạt 2/6 câu.",
+        "1": "Đạt 0-1/6 câu."
+      }
+    }
+  ],
+
+  "output_contract": {
+    "format": "JSON duy nhất, không kèm văn bản khác.",
+    "fields": {
+      "skill": "Lis",
+      "level": "B1 Prelim",
+      "scope": "full_paper | part_1..part_4",
+      "flags": ["not_assessable_missing_answer_key", "part3_spelling_or_plural_error", "lost_pace_missed_sequence"],
+      "part_scores": [
+        {
+          "part": "integer 1-4",
+          "correct": "integer | null",
+          "total": "integer",
+          "wrong_questions": [
+            {
+              "question_number": "integer",
+              "student_answer": "string",
+              "correct_answer": "string",
+              "error_type": "self_correction_distractor | attitude_misread | paraphrase_missed | spelling_or_plural | missed_word | blank",
+              "explanation_vi": "string"
+            }
+          ]
+        }
+      ],
+      "criteria": [
+        {
+          "id": "specific_detail_and_distractor_control | gist_attitude_and_agreement | gap_fill_precision",
+          "score": "integer 1-5 | null",
+          "reason_vi": "string"
+        }
+      ],
+      "raw_score": "integer 0-25 | null",
+      "max_possible_score": "integer",
+      "indicative_level": "string",
+      "top_3_priorities_vi": ["string", "string", "string"]
+    }
+  }
+}

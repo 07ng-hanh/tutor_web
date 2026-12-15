@@ -146,6 +146,10 @@ export const createSubmissionSchema = z
     fileName: z.string().trim().max(255).nullable().optional(),
     mimeType: z.string().trim().max(120).nullable().optional(),
     fileSizeBytes: z.number().int().nonnegative().nullable().optional(),
+    autoSplitAndAnalyze: z.boolean().optional(),
+    sectionKind: z
+      .enum(["vocabulary", "grammar", "writing", "original"])
+      .optional(),
   })
   .refine(
     (data) =>

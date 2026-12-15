@@ -34,9 +34,6 @@ async function SessionLivePageContent({
     sessionSubjects,
     notes,
     pendingAssignments,
-    exams,
-    sessionExamUsages,
-    studentExamUsages,
     vocabCards,
   } = data;
 
@@ -83,9 +80,6 @@ async function SessionLivePageContent({
           subjects={availableSubjects}
           notes={notes}
           pendingAssignments={pendingAssignments}
-          exams={exams}
-          sessionExamUsages={sessionExamUsages}
-          studentExamUsages={studentExamUsages}
           vocabCards={vocabCards}
         />
       </div>

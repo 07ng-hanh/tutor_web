@@ -255,15 +255,27 @@ export interface NoteRow {
 
 export type SubmissionType = "image" | "pdf" | "text" | "audio";
 
+export type SubmissionSectionKind =
+  | "vocabulary"
+  | "grammar"
+  | "writing"
+  | "original";
+
 export interface SubmissionRow {
   id: string;
   owner_id: string;
   session_id: string;
   student_id: string;
   subject_id: string | null;
+  parent_submission_id: string | null;
+  section_kind: SubmissionSectionKind | null;
   title: string;
   submission_type: SubmissionType;
   text_content: string | null;
+  ocr_text: string | null;
+  ai_analysis: Record<string, unknown> | null;
+  teacher_feedback: string | null;
+  page_numbers: number[] | null;
   storage_path: string | null;
   file_name: string | null;
   mime_type: string | null;

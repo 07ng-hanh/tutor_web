@@ -82,10 +82,11 @@ export function GenerateFeedbackCard({
           </Badge>
         </div>
         <CardDescription>
-          Đọc {hasNote ? "ghi chú chung buổi học" : "0 ghi chú"},{" "}
-          {textSubmissionsCount} bài làm text và OCR {ocrFilesCount} ảnh/PDF
-          (không gửi audio) để điền bộ tham số chung {subjectLabel}. Kết quả
-          luôn ở trạng thái <strong>Bản nháp</strong> chờ bạn duyệt.
+          Đọc {hasNote ? "ghi chú chung buổi học" : "0 ghi chú"}, kết quả chấm
+          bài &amp; nhận xét các phần đã lưu ({ocrFilesCount} mục ảnh/PDF,{" "}
+          {textSubmissionsCount} bài text — không gửi audio) để điền bộ tham số
+          chung {subjectLabel}. Kết quả luôn ở trạng thái <strong>Bản nháp</strong>{" "}
+          chờ bạn duyệt.
         </CardDescription>
       </CardHeader>
 

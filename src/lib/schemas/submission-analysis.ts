@@ -1,0 +1,240 @@
+import { z } from "zod";
+
+export const vocabPairSchema = z.object({
+  word: z.string().trim().min(1),
+  meaningVi: z.string().trim().min(1),
+});
+
+export type VocabPair = z.infer<typeof vocabPairSchema>;
+
+export const grammarPairSchema = z.object({
+  phrase: z.string().trim().min(1),
+  meaningVi: z.string().trim().min(1),
+});
+
+export type GrammarPair = z.infer<typeof grammarPairSchema>;
+
+export const writeCriterionResultSchema = z.object({
+  id: z.enum([
+    "content",
+    "communicative_achievement",
+    "organisation",
+    "language",
+  ]),
+  score: z.number().int().min(0).max(5).nullable(),
+  band_matched: z.string(),
+  reason_vi: z.string(),
+  strengths: z.array(
+    z.object({
+      quote: z.string(),
+      note_vi: z.string(),
+    })
+  ),
+  weaknesses: z.array(
+    z.object({
+      quote: z.string(),
+      issue_type: z.string(),
+      impact: z.enum([
+        "impedes_meaning",
+        "noticeable_meaning_clear",
+        "minor_slip",
+      ]),
+      explanation_vi: z.string(),
+      suggested_fix_en: z.string(),
+    })
+  ),
+});
+
+export type WriteCriterionResult = z.infer<typeof writeCriterionResultSchema>;
+
+export const b1WriteGradingSchema = z.object({
+  skill: z.enum(["Write"]),
+  level: z.enum(["B1 Prelim"]),
+  part: z.number().int().min(1).max(2),
+  task_type: z.enum(["email", "article", "story"]),
+  word_count: z.number().int().nonnegative(),
+  flags: z.array(z.string()),
+  content_points_check: z.array(
+    z.object({
+      point: z.string(),
+      status: z.enum(["covered", "partial", "missing"]),
+      evidence_quote: z.string().nullable(),
+    })
+  ),
+  criteria: z.array(writeCriterionResultSchema).min(4).max(4),
+  linking_devices: z.object({
+    used_correctly: z.array(z.string()),
+    used_incorrectly: z.array(
+      z.object({
+        quote: z.string(),
+        problem_vi: z.string(),
+      })
+    ),
+    missing_types_vi: z.array(z.string()),
+  }),
+  total_score: z.number().int().min(0).max(20).nullable(),
+  average_band: z.number().nullable(),
+  indicative_level: z.string(),
+  top_3_priorities_vi: z.array(z.string()).max(3),
+});
+
+export type B1WriteGrading = z.infer<typeof b1WriteGradingSchema>;
+
+export const fullSubmissionExtractionSchema = z.object({
+  vocabulary: z.object({
+    found: z.boolean(),
+    pageNumbers: z.array(z.number().int().min(1)),
+    items: z.array(vocabPairSchema),
+    summaryVi: z.string().trim(),
+  }),
+  grammar: z.object({
+    found: z.boolean(),
+    pageNumbers: z.array(z.number().int().min(1)),
+    items: z.array(grammarPairSchema),
+    summaryVi: z.string().trim(),
+  }),
+  writing: z.object({
+    found: z.boolean(),
+    pageNumbers: z.array(z.number().int().min(1)),
+    taskPrompt: z.string().trim(),
+    part: z.number().int().min(1).max(2),
+    taskType: z.enum(["email", "article", "story"]),
+    ocrText: z.string().trim(),
+  }),
+});
+
+export type FullSubmissionExtraction = z.infer<
+  typeof fullSubmissionExtractionSchema
+>;
+
+export const vocabSectionAnalysisSchema = z.object({
+  found: z.boolean(),
+  items: z.array(vocabPairSchema),
+  summaryVi: z.string(),
+});
+
+export type VocabSectionAnalysis = z.infer<typeof vocabSectionAnalysisSchema>;
+
+export const grammarSectionAnalysisSchema = z.object({
+  found: z.boolean(),
+  items: z.array(grammarPairSchema),
+  summaryVi: z.string(),
+});
+
+export type GrammarSectionAnalysis = z.infer<
+  typeof grammarSectionAnalysisSchema
+>;
+
+export const writingSectionAnalysisSchema = z.object({
+  found: z.boolean(),
+  taskPrompt: z.string(),
+  part: z.number().int().min(1).max(2),
+  taskType: z.enum(["email", "article", "story"]),
+  grading: b1WriteGradingSchema.nullable(),
+});
+
+export type WritingSectionAnalysis = z.infer<
+  typeof writingSectionAnalysisSchema
+>;
+
+export const updateSubmissionFeedbackSchema = z.object({
+  submissionId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  teacherFeedback: z.string().trim().max(8000),
+  ocrText: z.string().trim().max(20000).optional(),
+});
+
+export const regradeWritingSubmissionSchema = z.object({
+  submissionId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  ocrText: z
+    .string()
+    .trim()
+    .min(5, "Nội dung OCR bài viết Writing cần ít nhất 5 ký tự để chấm.")
+    .max(20000),
+  taskPrompt: z.string().trim().max(5000).default(""),
+  part: z.number().int().min(1).max(2).default(1),
+  taskType: z.enum(["email", "article", "story"]).default("email"),
+});
+
+function sanitizePairField(text: string): string {
+  return text
+    .replace(/\r?\n+/g, " ")
+    .replace(/\s*;\s*/g, " / ")
+    .replace(/\s*,\s*/g, " - ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Tạo chuỗi đúng định dạng: `Word1,Definition1;Word2,Definition2;Word3,Definition3`
+ */
+export function formatSemicolonPairs(
+  pairs: Array<{ term: string; meaning: string }>
+): string {
+  return pairs
+    .map((p) => {
+      const term = sanitizePairField(p.term);
+      const meaning = sanitizePairField(p.meaning);
+      return term && meaning ? `${term},${meaning}` : "";
+    })
+    .filter((entry) => entry.length > 0)
+    .join(";");
+}
+
+export function buildDefaultVocabComment(
+  items: VocabPair[],
+  summaryVi: string
+): string {
+  if (items.length === 0) {
+    return summaryVi || "Không phát hiện mục từ vựng hoặc từ gạch chân trong file.";
+  }
+  const preview = items
+    .slice(0, 5)
+    .map((i) => `${i.word} (${i.meaningVi})`)
+    .join("; ");
+  const extra = items.length > 5 ? ` … (+${items.length - 5} từ)` : "";
+  return summaryVi
+    ? `${items.length} từ/cụm từ: ${preview}${extra}. ${summaryVi}`
+    : `Trích được ${items.length} từ/cụm từ: ${preview}${extra}.`;
+}
+
+export function buildDefaultGrammarComment(
+  items: GrammarPair[],
+  summaryVi: string
+): string {
+  if (items.length === 0) {
+    return summaryVi || "Không phát hiện bài tập ngữ pháp hoặc lỗi ngữ pháp gạch chân trong file.";
+  }
+  const preview = items
+    .slice(0, 4)
+    .map((i) => `${i.phrase} (${i.meaningVi})`)
+    .join("; ");
+  const extra = items.length > 4 ? ` … (+${items.length - 4} mục)` : "";
+  return summaryVi
+    ? `${items.length} điểm/lỗi ngữ pháp: ${preview}${extra}. ${summaryVi}`
+    : `Trích được ${items.length} điểm/lỗi ngữ pháp: ${preview}${extra}.`;
+}
+
+export function buildDefaultWritingComment(grading: B1WriteGrading): string {
+  const shortLabels: Record<string, string> = {
+    content: "Content",
+    communicative_achievement: "CA",
+    organisation: "Org",
+    language: "Lang",
+  };
+  const scoresText = grading.criteria
+    .map((c) => `${shortLabels[c.id] ?? c.id}: ${c.score === null ? "N/A" : `${c.score}/5`}`)
+    .join(" · ");
+  const head =
+    grading.total_score !== null
+      ? `Điểm: ${grading.total_score}/20 (TB ${grading.average_band ?? "—"} — ${grading.indicative_level})`
+      : `${grading.indicative_level}`;
+  const priorities =
+    grading.top_3_priorities_vi.length > 0
+      ? ` Ưu tiên sửa: ${grading.top_3_priorities_vi.join(" / ")}.`
+      : "";
+  return `${head} | ${scoresText} (${grading.word_count} từ).${priorities}`;
+}

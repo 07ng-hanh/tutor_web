@@ -20,7 +20,6 @@ import {
   appendSessionNoteAction,
   updateSessionAgendaStateAction,
 } from "@/app/actions/sessions";
-import { SessionExamsCard } from "@/components/exams/session-exams-card";
 import { PendingHomeworkBanner } from "@/components/homework/pending-homework-banner";
 import { SessionNoteEditor } from "@/components/sessions/session-note-editor";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -61,8 +60,6 @@ import {
 } from "@/lib/session-agenda";
 import type {
   AssignmentRow,
-  ExamRow,
-  ExamUsageRow,
   NoteRow,
   SessionRow,
   StudentRow,
@@ -89,9 +86,6 @@ export function SessionLiveMode({
   subjects,
   notes,
   pendingAssignments,
-  exams,
-  sessionExamUsages,
-  studentExamUsages,
   vocabCards,
 }: {
   student: StudentRow;
@@ -99,9 +93,6 @@ export function SessionLiveMode({
   subjects: SubjectRow[];
   notes: NoteRow[];
   pendingAssignments: AssignmentRow[];
-  exams: ExamRow[];
-  sessionExamUsages: ExamUsageRow[];
-  studentExamUsages: ExamUsageRow[];
   vocabCards: VocabCardRow[];
 }) {
   const router = useRouter();
@@ -649,17 +640,6 @@ export function SessionLiveMode({
           subjects={subjects}
           cards={vocabCards}
           compact
-        />
-      ) : null}
-
-      {agendaMode === "regular" && currentSection.id === "aeas_practice" ? (
-        <SessionExamsCard
-          studentId={student.id}
-          sessionId={session.id}
-          subjects={subjects}
-          exams={exams}
-          sessionExamUsages={sessionExamUsages}
-          studentExamUsages={studentExamUsages}
         />
       ) : null}
 

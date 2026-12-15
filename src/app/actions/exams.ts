@@ -2,19 +2,15 @@
 
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { z } from "zod";
-import { suggestExamLabelsFromStorage } from "@/lib/ai/suggest-exam-labels";
-import { getTodayIsoDateVN } from "@/lib/date-utils";
-import { writeLineToSessionNote } from "@/lib/notes/session-note";
+import { detectExamSkillSections } from "@/lib/ai/exam-splitter";
+import { extractPdfPages, getPdfPageCount } from "@/lib/pdf/split-pdf";
 import {
-  assignExamUsageSchema,
+  EXAM_SKILL_SHORT_CODES,
   createExamSchema,
-  recordExamResultSchema,
   requestExamUploadUrlSchema,
-  updateExamLabelsSchema,
+  type ExamFourSkill,
 } from "@/lib/schemas/exam";
 import { requireOwnerForAction } from "@/lib/supabase/auth";
-import type { ExamRow } from "@/lib/types/database";
 
 function sanitizeExamFileName(fileName: string): string {
   const normalized = fileName
@@ -23,7 +19,7 @@ function sanitizeExamFileName(fileName: string): string {
     .replace(/[^a-zA-Z0-9._-]+/g, "-")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
-  return normalized.length > 0 ? normalized.slice(0, 120) : "exam-file";
+  return normalized.length > 0 ? normalized.slice(0, 100) : "exam-file";
 }
 
 export async function requestExamUploadUrlAction(rawInput: unknown): Promise<{
@@ -71,10 +67,18 @@ export async function requestExamUploadUrlAction(rawInput: unknown): Promise<{
   }
 }
 
+/**
+ * Tải đề vào kho:
+ * - Nếu là PDF: tự động gửi AI nhận diện các kỹ năng có trong đề (Reading, Listening, Speaking, Writing)
+ *   cùng mức CEFR, tách thành các file PDF riêng biệt qua pdf-lib và lưu vào từng kỹ năng tương ứng.
+ *   Kỹ năng nào AI không phát hiện sẽ không tạo file.
+ * - Nếu là ảnh: AI phân loại đúng kỹ năng và CEFR rồi lưu 1 file.
+ * - Nếu là audio: lưu thủ công theo kỹ năng/CEFR chọn (tuyệt đối không gửi AI).
+ */
 export async function createExamAction(rawInput: unknown): Promise<{
   ok: boolean;
-  exam?: ExamRow;
-  aiSuggested?: boolean;
+  createdCount?: number;
+  createdSkills?: ExamFourSkill[];
   aiWarning?: string;
   error?: string;
 }> {
@@ -94,9 +98,181 @@ export async function createExamAction(rawInput: unknown): Promise<{
       return { ok: false, error: "Đường dẫn Storage đề thi không hợp lệ." };
     }
 
-    const { data: inserted, error: insertErr } = await supabase
-      .from("exams")
-      .insert({
+    if (input.fileType === "audio") {
+      const audioSkill: ExamFourSkill = EXAM_SKILL_SHORT_CODES[input.skill as ExamFourSkill]
+        ? (input.skill as ExamFourSkill)
+        : "Listening";
+
+      const { error } = await supabase.from("exams").insert({
+        owner_id: userId,
+        title: input.title,
+        file_type: "audio",
+        storage_path: input.storagePath,
+        file_name: input.fileName,
+        mime_type: input.mimeType,
+        file_size_bytes: input.fileSizeBytes,
+        exam_type: input.examType,
+        skill: audioSkill,
+        cefr_level: input.cefrLevel || "B1",
+        notes: input.notes || null,
+        label_status: "approved",
+      });
+
+      if (error) {
+        return { ok: false, error: `Không lưu được file audio: ${error.message}` };
+      }
+
+      revalidatePath("/exams");
+      return { ok: true, createdCount: 1, createdSkills: [audioSkill] };
+    }
+
+    // Download PDF or image bytes from private Storage for AI skill detection + PDF splitting
+    const { data: blob, error: dlErr } = await supabase.storage
+      .from("tutor-files")
+      .download(input.storagePath);
+
+    if (dlErr || !blob) {
+      return {
+        ok: false,
+        error: `Không đọc được tệp vừa tải lên: ${dlErr?.message ?? ""}`,
+      };
+    }
+
+    const fileBytes = new Uint8Array(await blob.arrayBuffer());
+    let totalPages = 1;
+    if (input.fileType === "pdf") {
+      try {
+        totalPages = Math.max(1, await getPdfPageCount(fileBytes));
+      } catch {
+        totalPages = 1;
+      }
+    }
+
+    try {
+      const splitResult = await detectExamSkillSections({
+        fileBytes,
+        mimeType: input.mimeType,
+        fileName: input.fileName,
+        title: input.title,
+        totalPages,
+      });
+
+      if (splitResult.sections.length === 0) {
+        const fallbackSkill: ExamFourSkill = "Reading";
+        await supabase.from("exams").insert({
+          owner_id: userId,
+          title: input.title,
+          file_type: input.fileType,
+          storage_path: input.storagePath,
+          file_name: input.fileName,
+          mime_type: input.mimeType,
+          file_size_bytes: input.fileSizeBytes,
+          exam_type: input.examType,
+          skill: fallbackSkill,
+          cefr_level: splitResult.overallCefr || input.cefrLevel || "B1",
+          notes: input.notes || null,
+          label_status: "approved",
+        });
+
+        revalidatePath("/exams");
+        return {
+          ok: true,
+          createdCount: 1,
+          createdSkills: [fallbackSkill],
+          aiWarning:
+            "AI không phát hiện rõ R/L/S/W riêng biệt nên đã lưu nguyên file vào Reading (R).",
+        };
+      }
+
+      const safeBase = sanitizeExamFileName(input.title.replace(/\.[^.]+$/, ""));
+      const rowsToInsert: Array<Record<string, unknown>> = [];
+      const createdSkills: ExamFourSkill[] = [];
+      let allSectionsHaveOwnSplitFile = input.fileType === "pdf";
+
+      for (const section of splitResult.sections) {
+        const shortCode = EXAM_SKILL_SHORT_CODES[section.skill];
+        const sectionTitle = `${input.title} (${shortCode} - ${section.skill})`;
+        let sectionStoragePath = input.storagePath;
+        let sectionFileName = input.fileName;
+        let sectionSize = input.fileSizeBytes;
+        let hasSplitFile = false;
+
+        if (input.fileType === "pdf") {
+          try {
+            const splitBytes = await extractPdfPages(fileBytes, section.pageNumbers);
+            if (splitBytes && splitBytes.byteLength > 0) {
+              const splitName = `${safeBase}-${shortCode}.pdf`;
+              const splitPath = `${userId}/exams/${crypto.randomUUID()}-${splitName}`;
+              const { error: upErr } = await supabase.storage
+                .from("tutor-files")
+                .upload(splitPath, splitBytes, {
+                  contentType: "application/pdf",
+                  upsert: false,
+                });
+
+              if (!upErr) {
+                sectionStoragePath = splitPath;
+                sectionFileName = splitName;
+                sectionSize = splitBytes.byteLength;
+                hasSplitFile = true;
+              }
+            }
+          } catch {
+            hasSplitFile = false;
+          }
+        }
+
+        if (!hasSplitFile) {
+          allSectionsHaveOwnSplitFile = false;
+        }
+
+        createdSkills.push(section.skill);
+        rowsToInsert.push({
+          owner_id: userId,
+          title: sectionTitle,
+          file_type: input.fileType,
+          storage_path: sectionStoragePath,
+          file_name: sectionFileName,
+          mime_type: input.mimeType,
+          file_size_bytes: sectionSize,
+          exam_type: input.examType,
+          skill: section.skill,
+          cefr_level: section.cefrLevel,
+          notes: section.summaryVi || input.notes || null,
+          label_status: "approved",
+        });
+      }
+
+      const { error: insertErr } = await supabase
+        .from("exams")
+        .insert(rowsToInsert);
+
+      if (insertErr) {
+        return {
+          ok: false,
+          error: `Không lưu được các file đề theo kỹ năng: ${insertErr.message}`,
+        };
+      }
+
+      // Clean up temporary unsplit PDF when every detected skill got its own split PDF
+      if (allSectionsHaveOwnSplitFile) {
+        await supabase.storage.from("tutor-files").remove([input.storagePath]);
+      }
+
+      revalidatePath("/exams");
+      return {
+        ok: true,
+        createdCount: createdSkills.length,
+        createdSkills,
+      };
+    } catch (aiErr) {
+      const msg = aiErr instanceof Error ? aiErr.message : "Lỗi gọi Gemini AI.";
+      const fallbackSkill: ExamFourSkill =
+        EXAM_SKILL_SHORT_CODES[input.skill as ExamFourSkill]
+          ? (input.skill as ExamFourSkill)
+          : "Reading";
+
+      await supabase.from("exams").insert({
         owner_id: userId,
         title: input.title,
         file_type: input.fileType,
@@ -105,208 +281,24 @@ export async function createExamAction(rawInput: unknown): Promise<{
         mime_type: input.mimeType,
         file_size_bytes: input.fileSizeBytes,
         exam_type: input.examType,
-        skill: input.skill,
-        question_type: input.questionType || null,
-        topic: input.topic || null,
-        cefr_level: input.cefrLevel || null,
-        duration_minutes: input.durationMinutes ?? null,
-        has_answer_key: input.hasAnswerKey,
+        skill: fallbackSkill,
+        cefr_level: input.cefrLevel || "B1",
         notes: input.notes || null,
-        label_status: "approved",
-      })
-      .select(
-        "id, owner_id, title, file_type, storage_path, file_name, mime_type, file_size_bytes, exam_type, skill, question_type, topic, cefr_level, duration_minutes, has_answer_key, notes, ai_suggested_labels, label_status, created_at, updated_at"
-      )
-      .single();
-
-    if (insertErr || !inserted) {
-      return {
-        ok: false,
-        error: `Không lưu được đề thi: ${insertErr?.message ?? ""}`,
-      };
-    }
-
-    let finalExam = inserted as ExamRow;
-    let aiSuggested = false;
-    let aiWarning: string | undefined;
-
-    if (input.requestAiLabels && input.fileType !== "audio") {
-      try {
-        const suggestion = await suggestExamLabelsFromStorage({
-          supabase,
-          storagePath: input.storagePath,
-          mimeType: input.mimeType,
-          fileType: input.fileType,
-          fileName: input.fileName,
-          title: input.title,
-        });
-
-        const { data: updated } = await supabase
-          .from("exams")
-          .update({
-            exam_type: suggestion.examType || input.examType,
-            skill: suggestion.skill || input.skill,
-            question_type: suggestion.questionType || input.questionType || null,
-            topic: suggestion.topic || input.topic || null,
-            cefr_level: suggestion.cefrLevel || input.cefrLevel || null,
-            duration_minutes:
-              suggestion.durationMinutes ?? input.durationMinutes ?? null,
-            has_answer_key: suggestion.hasAnswerKey,
-            notes: input.notes
-              ? `${input.notes}\n[AI]: ${suggestion.summary}`
-              : suggestion.summary,
-            ai_suggested_labels: suggestion,
-            label_status: "draft",
-          })
-          .eq("id", inserted.id)
-          .eq("owner_id", userId)
-          .select(
-            "id, owner_id, title, file_type, storage_path, file_name, mime_type, file_size_bytes, exam_type, skill, question_type, topic, cefr_level, duration_minutes, has_answer_key, notes, ai_suggested_labels, label_status, created_at, updated_at"
-          )
-          .single();
-
-        if (updated) {
-          finalExam = updated as ExamRow;
-          aiSuggested = true;
-        }
-      } catch (aiErr) {
-        aiWarning =
-          aiErr instanceof Error
-            ? `Đề đã lưu, nhưng AI chưa gợi ý được nhãn: ${aiErr.message}`
-            : "Đề đã lưu, nhưng AI chưa gợi ý được nhãn.";
-      }
-    }
-
-    revalidatePath("/exams");
-    return { ok: true, exam: finalExam, aiSuggested, aiWarning };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Lỗi lưu đề thi.",
-    };
-  }
-}
-
-export async function suggestExamLabelsAction(
-  examId: string
-): Promise<{ ok: boolean; exam?: ExamRow; error?: string }> {
-  try {
-    const idCheck = z.string().uuid().safeParse(examId);
-    if (!idCheck.success) {
-      return { ok: false, error: "Mã đề thi không hợp lệ." };
-    }
-
-    const { supabase, userId } = await requireOwnerForAction();
-    const { data: exam } = await supabase
-      .from("exams")
-      .select(
-        "id, owner_id, title, file_type, storage_path, file_name, mime_type, file_size_bytes, exam_type, skill, question_type, topic, cefr_level, duration_minutes, has_answer_key, notes"
-      )
-      .eq("id", examId)
-      .eq("owner_id", userId)
-      .maybeSingle();
-
-    if (!exam) {
-      return { ok: false, error: "Không tìm thấy đề thi." };
-    }
-
-    if (exam.file_type === "audio") {
-      return {
-        ok: false,
-        error: "File audio chỉ gắn nhãn thủ công (không dùng AI đọc audio).",
-      };
-    }
-
-    const suggestion = await suggestExamLabelsFromStorage({
-      supabase,
-      storagePath: exam.storage_path,
-      mimeType: exam.mime_type,
-      fileType: exam.file_type as "pdf" | "image",
-      fileName: exam.file_name,
-      title: exam.title,
-    });
-
-    const { data: updated, error } = await supabase
-      .from("exams")
-      .update({
-        exam_type: suggestion.examType || exam.exam_type,
-        skill: suggestion.skill || exam.skill,
-        question_type: suggestion.questionType || exam.question_type,
-        topic: suggestion.topic || exam.topic,
-        cefr_level: suggestion.cefrLevel || exam.cefr_level,
-        duration_minutes: suggestion.durationMinutes ?? exam.duration_minutes,
-        has_answer_key: suggestion.hasAnswerKey,
-        notes: suggestion.summary || exam.notes,
-        ai_suggested_labels: suggestion,
         label_status: "draft",
-      })
-      .eq("id", exam.id)
-      .eq("owner_id", userId)
-      .select(
-        "id, owner_id, title, file_type, storage_path, file_name, mime_type, file_size_bytes, exam_type, skill, question_type, topic, cefr_level, duration_minutes, has_answer_key, notes, ai_suggested_labels, label_status, created_at, updated_at"
-      )
-      .single();
+      });
 
-    if (error || !updated) {
+      revalidatePath("/exams");
       return {
-        ok: false,
-        error: `Không cập nhật được nhãn AI: ${error?.message ?? ""}`,
+        ok: true,
+        createdCount: 1,
+        createdSkills: [fallbackSkill],
+        aiWarning: `Đề đã lưu vào ${fallbackSkill}, nhưng AI chưa tự động tách kỹ năng được: ${msg}`,
       };
     }
-
-    revalidatePath("/exams");
-    return { ok: true, exam: updated as ExamRow };
   } catch (err) {
     return {
       ok: false,
-      error: err instanceof Error ? err.message : "Lỗi AI gợi ý nhãn đề thi.",
-    };
-  }
-}
-
-export async function updateExamLabelsAction(rawInput: unknown): Promise<{
-  ok: boolean;
-  error?: string;
-}> {
-  try {
-    const parsed = updateExamLabelsSchema.safeParse(rawInput);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        error: parsed.error.issues[0]?.message ?? "Nhãn đề thi không hợp lệ.",
-      };
-    }
-
-    const { supabase, userId } = await requireOwnerForAction();
-    const input = parsed.data;
-
-    const { error } = await supabase
-      .from("exams")
-      .update({
-        title: input.title,
-        exam_type: input.examType,
-        skill: input.skill,
-        question_type: input.questionType || null,
-        topic: input.topic || null,
-        cefr_level: input.cefrLevel || null,
-        duration_minutes: input.durationMinutes ?? null,
-        has_answer_key: input.hasAnswerKey,
-        notes: input.notes || null,
-        label_status: input.labelStatus,
-      })
-      .eq("id", input.examId)
-      .eq("owner_id", userId);
-
-    if (error) {
-      return { ok: false, error: `Không lưu được nhãn đề: ${error.message}` };
-    }
-
-    revalidatePath("/exams");
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Lỗi cập nhật nhãn đề.",
+      error: err instanceof Error ? err.message : "Lỗi tải đề vào kho.",
     };
   }
 }
@@ -363,7 +355,17 @@ export async function deleteExamAction(
       return { ok: false, error: "Không tìm thấy đề thi." };
     }
 
-    await supabase.storage.from("tutor-files").remove([exam.storage_path]);
+    const { count } = await supabase
+      .from("exams")
+      .select("id", { count: "exact", head: true })
+      .eq("owner_id", userId)
+      .eq("storage_path", exam.storage_path)
+      .neq("id", exam.id);
+
+    if ((count ?? 0) === 0) {
+      await supabase.storage.from("tutor-files").remove([exam.storage_path]);
+    }
+
     const { error } = await supabase
       .from("exams")
       .delete()
@@ -380,205 +382,6 @@ export async function deleteExamAction(
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Lỗi xóa đề thi.",
-    };
-  }
-}
-
-export async function assignExamToStudentAction(rawInput: unknown): Promise<{
-  ok: boolean;
-  usageId?: string;
-  wasDuplicate?: boolean;
-  error?: string;
-}> {
-  try {
-    const parsed = assignExamUsageSchema.safeParse(rawInput);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        error: parsed.error.issues[0]?.message ?? "Dữ liệu giao đề không hợp lệ.",
-      };
-    }
-
-    const { supabase, userId } = await requireOwnerForAction();
-    const input = parsed.data;
-
-    const { data: prevUsages } = await supabase
-      .from("exam_usages")
-      .select("id")
-      .eq("exam_id", input.examId)
-      .eq("student_id", input.studentId)
-      .eq("owner_id", userId)
-      .limit(1);
-
-    const wasDuplicate = (prevUsages?.length ?? 0) > 0;
-
-    const { data: usage, error } = await supabase
-      .from("exam_usages")
-      .insert({
-        owner_id: userId,
-        exam_id: input.examId,
-        student_id: input.studentId,
-        session_id: input.sessionId ?? null,
-        subject_id: input.subjectId ?? null,
-        assigned_date: input.assignedDate || getTodayIsoDateVN(),
-        status: "assigned",
-      })
-      .select("id")
-      .single();
-
-    if (error || !usage) {
-      return {
-        ok: false,
-        error: `Không giao được đề thi: ${error?.message ?? ""}`,
-      };
-    }
-
-    revalidatePath("/exams");
-    revalidatePath(`/students/${input.studentId}`);
-    if (input.sessionId) {
-      revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
-      revalidatePath(
-        `/students/${input.studentId}/sessions/${input.sessionId}/live`
-      );
-    }
-
-    return { ok: true, usageId: usage.id, wasDuplicate };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Lỗi giao đề cho học sinh.",
-    };
-  }
-}
-
-export async function recordExamUsageResultAction(rawInput: unknown): Promise<{
-  ok: boolean;
-  error?: string;
-}> {
-  try {
-    const parsed = recordExamResultSchema.safeParse(rawInput);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        error: parsed.error.issues[0]?.message ?? "Kết quả làm đề không hợp lệ.",
-      };
-    }
-
-    const { supabase, userId } = await requireOwnerForAction();
-    const input = parsed.data;
-
-    const { data: usage } = await supabase
-      .from("exam_usages")
-      .select("id, exam_id, student_id, subject_id, session_id, synced_note_id")
-      .eq("id", input.usageId)
-      .eq("student_id", input.studentId)
-      .eq("owner_id", userId)
-      .maybeSingle();
-
-    if (!usage) {
-      return { ok: false, error: "Không tìm thấy lượt giao đề." };
-    }
-
-    const { data: exam } = await supabase
-      .from("exams")
-      .select("title, exam_type, skill")
-      .eq("id", usage.exam_id)
-      .eq("owner_id", userId)
-      .maybeSingle();
-
-    const targetSessionId = input.sessionId ?? usage.session_id;
-    let syncedNoteId = usage.synced_note_id;
-
-    if (targetSessionId && exam) {
-      const scoreText =
-        input.scoreCorrect !== null && input.scoreTotal !== null
-          ? `${input.scoreCorrect}/${input.scoreTotal} câu`
-          : "Đã hoàn thành";
-      const timeText = input.durationMinutes ? ` · ${input.durationMinutes} phút` : "";
-      const noteText = input.resultNote ? ` — ${input.resultNote}` : "";
-      const resultTag = `[Kết quả đề: ${exam.title} (${exam.exam_type} · ${exam.skill})]`;
-      const summaryContent = `${resultTag}: ${scoreText}${timeText}${noteText}`;
-
-      // 1 buổi = 1 ghi chú chung: ghi/thay dòng kết quả đề trong ghi chú của buổi
-      const written = await writeLineToSessionNote(supabase, {
-        userId,
-        sessionId: targetSessionId,
-        studentId: usage.student_id,
-        line: summaryContent,
-        replaceTag: resultTag,
-      });
-      if (written.ok && written.noteId) {
-        syncedNoteId = written.noteId;
-      }
-    }
-
-    const { error } = await supabase
-      .from("exam_usages")
-      .update({
-        session_id: targetSessionId ?? null,
-        status: "completed",
-        score_correct: input.scoreCorrect,
-        score_total: input.scoreTotal,
-        duration_minutes: input.durationMinutes,
-        result_note: input.resultNote || null,
-        synced_note_id: syncedNoteId ?? null,
-      })
-      .eq("id", usage.id)
-      .eq("owner_id", userId);
-
-    if (error) {
-      return { ok: false, error: `Không lưu được kết quả đề: ${error.message}` };
-    }
-
-    revalidatePath("/exams");
-    revalidatePath(`/students/${usage.student_id}`);
-    if (targetSessionId) {
-      revalidatePath(`/students/${usage.student_id}/sessions/${targetSessionId}`);
-      revalidatePath(
-        `/students/${usage.student_id}/sessions/${targetSessionId}/live`
-      );
-    }
-
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Lỗi lưu kết quả làm đề.",
-    };
-  }
-}
-
-export async function deleteExamUsageAction(input: {
-  usageId: string;
-  studentId: string;
-  sessionId?: string | null;
-}): Promise<{ ok: boolean; error?: string }> {
-  try {
-    const { supabase, userId } = await requireOwnerForAction();
-    const { error } = await supabase
-      .from("exam_usages")
-      .delete()
-      .eq("id", input.usageId)
-      .eq("student_id", input.studentId)
-      .eq("owner_id", userId);
-
-    if (error) {
-      return { ok: false, error: `Không gỡ được đề thi: ${error.message}` };
-    }
-
-    revalidatePath("/exams");
-    revalidatePath(`/students/${input.studentId}`);
-    if (input.sessionId) {
-      revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
-      revalidatePath(
-        `/students/${input.studentId}/sessions/${input.sessionId}/live`
-      );
-    }
-    return { ok: true };
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : "Lỗi gỡ đề thi khỏi học sinh.",
     };
   }
 }

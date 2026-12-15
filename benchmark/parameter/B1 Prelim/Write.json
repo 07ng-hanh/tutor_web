@@ -1,0 +1,316 @@
+{
+  "meta": {
+    "exam": "Cambridge English: B1 Preliminary (PET) - bản cập nhật 2020",
+    "level": "B1 Prelim",
+    "skill": "Write",
+    "file_version": "1.0.0",
+    "rubric_language": "Mô tả tiêu chí bằng tiếng Việt; thuật ngữ, từ nối, ví dụ lỗi giữ nguyên tiếng Anh.",
+    "source_note": "Thang 4 tiêu chí (Content, Communicative Achievement, Organisation, Language), mỗi tiêu chí 0-5, bám theo thang chấm công khai của Cambridge cho B1. Phần band_descriptors là diễn đạt lại gần sát; band 4 và 2 là mức trung gian. Các mục nằm trong house_rules là quy ước nội bộ của gia sư, KHÔNG phải quy định chính thức của Cambridge."
+  },
+
+  "exam_format": {
+    "paper": "Writing (45 phút, 2 phần, mỗi phần ~100 từ)",
+    "parts": [
+      {
+        "part": 1,
+        "task_type": "email",
+        "compulsory": true,
+        "target_words": 100,
+        "description_vi": "Đọc một email kèm các ghi chú (notes) rồi viết thư trả lời, phải xử lý ĐỦ tất cả các ý trong ghi chú."
+      },
+      {
+        "part": 2,
+        "task_type": "article_or_story",
+        "compulsory": false,
+        "target_words": 100,
+        "description_vi": "Chọn 1 trong 2: viết bài báo/bài viết (article) hoặc truyện (story) theo đề cho trước."
+      }
+    ]
+  },
+
+  "input_contract": {
+    "description_vi": "Dữ liệu gửi cho AI cho mỗi bài viết.",
+    "required_fields": {
+      "part": "1 hoặc 2",
+      "task_type": "email | article | story",
+      "task_prompt": "Nguyên văn đề bài (email gốc + notes, hoặc đề article/story). Bắt buộc để chấm Content và Communicative Achievement.",
+      "student_text": "Nguyên văn bài viết của học sinh, giữ nguyên lỗi, không sửa trước."
+    },
+    "optional_fields": {
+      "student_code": "Mã học sinh, thay cho tên thật.",
+      "time_spent_minutes": "Thời gian học sinh làm bài."
+    }
+  },
+
+  "ai_instructions": {
+    "role": "Bạn là giám khảo Cambridge B1 Preliminary Writing, chấm theo đúng và CHỈ theo các tiêu chí trong file này.",
+    "strict_rules": [
+      "1. Chỉ dùng bốn tiêu chí trong mục criteria. Không tự thêm tiêu chí, không dùng tiêu chí của kỳ thi khác (IELTS, FCE...).",
+      "2. Mỗi tiêu chí cho đúng 1 số nguyên từ 0 đến 5. Cấm điểm lẻ (3.5), cấm khoảng điểm.",
+      "3. Mọi điểm phải có bằng chứng: trích NGUYÊN VĂN câu/cụm từ trong student_text vào evidence. Không có trích dẫn thì không được hạ hoặc nâng điểm vì điểm đó.",
+      "4. Cấm bịa lỗi hoặc bịa điểm mạnh. Nếu quote không có trong student_text thì coi như không tồn tại.",
+      "5. Chấm theo band descriptor gần nhất. Khi phân vân giữa hai band, chọn band THẤP hơn nếu thiếu bằng chứng cho band cao.",
+      "6. Các tiêu chí độc lập nhau: một lỗi ngữ pháp chỉ trừ vào Language, không trừ lại ở Organisation hay Content.",
+      "7. Lỗi chính tả, dấu câu, viết hoa chỉ tính khi làm khó đọc hiểu; nếu chỉ là lỗi nhỏ thì ghi nhận nhưng không hạ band.",
+      "8. Nếu thiếu task_prompt: đặt content và communicative_achievement là null với lý do 'not_assessable_missing_prompt', chỉ chấm Organisation và Language.",
+      "9. Không chấm theo ấn tượng chung, không khen để động viên. Phần nhận xét phải đúng với điểm đã cho.",
+      "10. Không viết lại toàn bộ bài thay học sinh. Chỉ đưa gợi ý sửa ngắn cho từng lỗi đã trích dẫn.",
+      "11. Không nhắc tên thật học sinh, chỉ dùng student_code nếu có.",
+      "12. Đầu ra CHỈ là một JSON đúng output_contract, không có văn bản ngoài JSON."
+    ],
+    "output_language": {
+      "explanations": "Tiếng Việt",
+      "quotes_and_corrections": "Tiếng Anh (nguyên văn bài của học sinh và câu sửa)"
+    },
+    "scoring_procedure": [
+      "Bước 1: Đếm số từ student_text (word_count). Ghi cờ nếu ngoài khoảng ở house_rules.",
+      "Bước 2: Content - liệt kê từng ý bắt buộc của đề, đánh dấu covered / partial / missing.",
+      "Bước 3: Communicative Achievement - kiểm tra format, register, tone theo task_type.",
+      "Bước 4: Organisation - liệt kê từ nối đã dùng, kiểm tra thứ tự, đoạn văn, tham chiếu đại từ.",
+      "Bước 5: Language - liệt kê lỗi từ vựng và ngữ pháp có trích dẫn, phân loại mức độ ảnh hưởng đến nghĩa.",
+      "Bước 6: Đối chiếu band_descriptors, chọn band, ghi band_matched và lý do.",
+      "Bước 7: Tính tổng, đưa ra tối đa 3 điểm cần cải thiện ưu tiên."
+    ]
+  },
+
+  "scoring": {
+    "per_criterion_scale": "0-5, số nguyên",
+    "per_part_total": 20,
+    "writing_paper_total": 40,
+    "indicative_level_from_average_band": [
+      { "average_band": "4.0-5.0", "indicative": "B1 vững, tiệm cận B2" },
+      { "average_band": "3.0-3.9", "indicative": "Đạt B1 (band 3 là mức đạt chuẩn B1)" },
+      { "average_band": "2.0-2.9", "indicative": "Dưới B1, khoảng A2+" },
+      { "average_band": "0-1.9", "indicative": "A2 hoặc thấp hơn" }
+    ],
+    "note": "indicative_level chỉ là ước lượng cho gia sư theo dõi tiến độ, không thay thế kết quả thi thật."
+  },
+
+  "house_rules": {
+    "note": "Quy ước nội bộ của gia sư, không phải quy định Cambridge. AI phải ghi cờ (flags) khi áp dụng.",
+    "word_count": {
+      "target": 100,
+      "acceptable_range": [80, 140],
+      "flag_under": 70,
+      "flag_over": 160,
+      "handling": "Ngoài khoảng chấp nhận được chỉ ghi flag 'word_count_too_short' hoặc 'word_count_too_long'. Chỉ ảnh hưởng điểm nếu việc thiếu/ thừa làm thiếu ý (Content) hoặc dài dòng làm giảm Organisation."
+    },
+    "copying_prompt": "Nếu học sinh chép lại nguyên văn cụm dài từ đề bài, bỏ phần chép khi đếm từ và khi đánh giá Language, ghi flag 'copied_from_prompt'.",
+    "memorised_text": "Nếu bài có dấu hiệu học thuộc lòng không liên quan đề, ghi flag 'possible_memorised_text' và hạ Content tương ứng."
+  },
+
+  "criteria": [
+    {
+      "id": "content",
+      "name_en": "Content",
+      "name_vi": "Nội dung",
+      "max_score": 5,
+      "what_it_measures_vi": "Bài có làm đúng đề và cung cấp đủ thông tin mà người đọc cần không.",
+      "checklist": [
+        "Part 1 (email): liệt kê từng ghi chú/ý bắt buộc trong đề, mỗi ý đánh dấu covered / partial / missing.",
+        "Mỗi ý đã covered phải được triển khai đủ để người đọc hiểu (không chỉ nhắc tên ý rồi bỏ lửng).",
+        "Part 2 (article/story): bài có đúng chủ đề, đúng dạng bài, trả lời đủ các phần của đề không.",
+        "Story: có dùng câu mở đầu hoặc tiêu đề bắt buộc của đề không (nếu đề yêu cầu).",
+        "Có thông tin thừa, lạc đề, hiểu sai đề không.",
+        "Người đọc mục tiêu (target reader) sau khi đọc có biết đủ điều cần biết không."
+      ],
+      "common_problems_vi": [
+        "Bỏ sót 1 hoặc nhiều ý trong notes.",
+        "Chỉ trả lời câu hỏi bằng 1 từ (Yes/No) mà không triển khai.",
+        "Hiểu sai ý của ghi chú, trả lời lạc hướng.",
+        "Viết quá nhiều ý phụ không liên quan đề.",
+        "Viết sai dạng bài (đề yêu cầu story nhưng viết như bài tả)."
+      ],
+      "band_descriptors": {
+        "5": "Mọi nội dung đều liên quan đến đề; người đọc mục tiêu được thông tin đầy đủ.",
+        "4": "Đạt phần lớn tiêu chí band 5 nhưng có một chút thiếu hụt; chưa xuống mức band 3.",
+        "3": "Có thể có vài chi tiết lạc đề hoặc thiếu sót nhỏ; nhìn chung người đọc mục tiêu được thông tin.",
+        "2": "Nằm giữa band 3 và band 1.",
+        "1": "Có thể có nội dung lạc đề và hiểu sai đề; người đọc mục tiêu chỉ được thông tin ở mức tối thiểu.",
+        "0": "Nội dung hoàn toàn không liên quan; người đọc mục tiêu không được thông tin gì."
+      }
+    },
+    {
+      "id": "communicative_achievement",
+      "name_en": "Communicative Achievement",
+      "name_vi": "Mức độ đạt mục đích giao tiếp",
+      "max_score": 5,
+      "what_it_measures_vi": "Bài có đúng thể loại (email/article/story), đúng giọng điệu (register) và giữ được sự chú ý của người đọc bằng ý tưởng đơn giản, rõ ràng không.",
+      "checklist": [
+        "Email: có lời chào (Dear.../Hi...), lời kết (Best wishes/See you soon...), tên người viết; giọng thân mật hoặc trung tính phù hợp người nhận.",
+        "Email: có đáp lại, hỏi lại, đề nghị đúng mục đích như đề yêu cầu (accept, suggest, ask for information...).",
+        "Article: có tiêu đề hoặc mở bài thu hút; có nêu ý kiến hoặc kinh nghiệm kèm lý do; có nói trực tiếp với người đọc (e.g. 'Do you...', 'I think you should...').",
+        "Story: có bối cảnh (setting), nhân vật, chuỗi sự kiện, kết thúc; giữ thì quá khứ nhất quán.",
+        "Register nhất quán từ đầu đến cuối (không đang trang trọng rồi chuyển sang suồng sã).",
+        "Ý tưởng đơn giản nhưng rõ; người đọc không phải đoán mục đích của bài."
+      ],
+      "common_problems_vi": [
+        "Thiếu lời chào hoặc lời kết trong email.",
+        "Giọng điệu không hợp người nhận (viết cho bạn bè mà quá trang trọng, hoặc ngược lại).",
+        "Article không có ý kiến cá nhân hay không có lý do.",
+        "Story chỉ liệt kê sự kiện, không có mở và kết.",
+        "Dịch ý từ tiếng Việt khiến câu cộc lốc, mất tự nhiên."
+      ],
+      "band_descriptors": {
+        "5": "Dùng đúng quy ước của thể loại bài để giữ sự chú ý của người đọc mục tiêu và truyền đạt các ý tưởng đơn giản, rõ ràng.",
+        "4": "Đạt phần lớn tiêu chí band 5 nhưng chưa ổn định; chưa xuống mức band 3.",
+        "3": "Dùng quy ước của thể loại bài ở mức nhìn chung phù hợp để truyền đạt ý tưởng đơn giản.",
+        "2": "Nằm giữa band 3 và band 1.",
+        "1": "Tạo ra văn bản truyền đạt ý đơn giản bằng cách đơn giản, ít thể hiện quy ước thể loại.",
+        "0": "Hiệu quả giao tiếp dưới mức band 1."
+      }
+    },
+    {
+      "id": "organisation",
+      "name_en": "Organisation",
+      "name_vi": "Tổ chức bài, mạch lạc và liên kết (coherence and cohesion)",
+      "max_score": 5,
+      "what_it_measures_vi": "Bài có logic, ý nối với ý bằng từ nối và phương tiện liên kết như thế nào.",
+      "checklist": [
+        "Liệt kê TẤT CẢ từ nối đã dùng và phân theo chức năng: addition (and, also, too), contrast (but, however, although), reason/result (because, so, as a result), sequence (first, then, after that, finally, later), example (for example, such as).",
+        "Từ nối có dùng ĐÚNG nghĩa và ĐÚNG vị trí không (vd: dùng 'but' khi ý không đối lập là sai).",
+        "Có lặp 'and... and... and' hoặc 'and then' quá nhiều làm mạch văn đơn điệu không.",
+        "Đại từ và từ thay thế (it, they, this, that, there) có chỉ rõ đối tượng không; có đại từ mơ hồ không.",
+        "Thứ tự ý: ý sau có tiếp ý trước không; chuyện kể có theo thời gian không.",
+        "Chia đoạn: email 2-3 đoạn ngắn hoặc có chia ý rõ; article có mở - thân - kết; story có mở - diễn biến - kết.",
+        "Câu có bị dính liền (run-on) hoặc cụt (fragment) làm đứt mạch không."
+      ],
+      "common_problems_vi": [
+        "Chỉ dùng and, but, because; không có từ nối nào khác.",
+        "Từ nối đúng nghĩa nhưng đặt sai chỗ (e.g. 'Because I like it. I buy it').",
+        "Viết thành một khối, không chia đoạn.",
+        "Câu rời rạc, thiếu chuyển ý giữa các câu.",
+        "Dùng 'and then' liên tục trong story."
+      ],
+      "band_descriptors": {
+        "5": "Văn bản nhìn chung được tổ chức tốt và mạch lạc, dùng đa dạng từ nối và phương tiện liên kết.",
+        "4": "Đạt phần lớn tiêu chí band 5 nhưng chưa ổn định; chưa xuống mức band 3.",
+        "3": "Văn bản liền mạch và mạch lạc, dùng từ nối cơ bản và một số ít phương tiện liên kết.",
+        "2": "Nằm giữa band 3 và band 1.",
+        "1": "Văn bản được nối bằng các từ nối cơ bản, tần suất cao.",
+        "0": "Tổ chức dưới mức band 1."
+      }
+    },
+    {
+      "id": "language",
+      "name_en": "Language",
+      "name_vi": "Từ vựng và ngữ pháp",
+      "max_score": 5,
+      "what_it_measures_vi": "Vốn từ vựng, độ đa dạng và chính xác của ngữ pháp, và mức độ lỗi làm cản trở nghĩa.",
+      "checklist": [
+        "Phạm vi từ vựng: có dùng từ ngoài nhóm cơ bản (good, nice, very, thing) không; có lặp một từ nhiều lần không.",
+        "Phân loại lỗi từ vựng bằng vocabulary_error_types và trích dẫn từng lỗi.",
+        "Phạm vi ngữ pháp: chỉ có câu đơn hay có câu ghép/phức (when, if, because, who/which, to-infinitive, comparatives, present perfect, past continuous, modal verbs...).",
+        "Phân loại lỗi ngữ pháp bằng grammar_error_types và trích dẫn từng lỗi.",
+        "Với mỗi lỗi, đánh dấu mức ảnh hưởng: impedes_meaning / noticeable_meaning_clear / minor_slip.",
+        "Mức kiểm soát: cấu trúc đơn giản có đúng ổn định không; có cố dùng cấu trúc phức không và kết quả ra sao.",
+        "Chính tả, viết hoa, dấu câu: chỉ ghi nhận khi ảnh hưởng đến việc đọc hiểu."
+      ],
+      "vocabulary_error_types": [
+        "wrong_word_choice (chọn sai từ, vd 'make homework' thay vì 'do homework')",
+        "wrong_word_form (sai loại từ, vd 'interesting' và 'interested', 'happy' và 'happiness')",
+        "collocation_error (kết hợp từ không tự nhiên)",
+        "spelling_error (sai chính tả làm khó nhận ra từ)",
+        "l1_transfer (dịch từ tiếng Việt sang tiếng Anh)",
+        "register_mismatch (từ quá suồng sã hoặc quá trang trọng so với thể loại)",
+        "repetition (lặp một từ, nghèo từ vựng)",
+        "vague_word (dùng 'thing', 'stuff', 'good', 'nice' thay từ cụ thể)"
+      ],
+      "grammar_error_types": [
+        "tense_error (sai thì, trộn thì trong story)",
+        "subject_verb_agreement (vd 'He go')",
+        "missing_verb_or_copula (thiếu be/động từ, vd 'She very tall')",
+        "article_error (a/an/the, thiếu hoặc thừa mạo từ)",
+        "preposition_error (in/on/at/to/for...)",
+        "word_order (sai trật tự từ, vd tính từ đặt sau danh từ)",
+        "plural_or_countable_error (sai số nhiều, đếm được/không đếm được)",
+        "pronoun_error (sai đại từ, thiếu chủ ngữ)",
+        "modal_verb_error (can/should/must/would dùng sai dạng)",
+        "verb_pattern_error (sai to-infinitive hoặc V-ing sau động từ)",
+        "comparative_superlative_error",
+        "conditional_or_clause_error (if, when, relative clauses)",
+        "run_on_or_fragment (câu dính liền hoặc câu cụt)"
+      ],
+      "error_impact_levels": {
+        "impedes_meaning": "Người đọc không hiểu nghĩa câu nếu không đoán mạnh.",
+        "noticeable_meaning_clear": "Lỗi rõ nhưng vẫn hiểu được nghĩa.",
+        "minor_slip": "Lỗi nhỏ, không ảnh hưởng đọc hiểu."
+      },
+      "common_problems_vi": [
+        "Thiếu 'to be' hoặc thiếu chủ ngữ do ảnh hưởng tiếng Việt.",
+        "Bỏ 's' ngôi thứ 3 và đuôi -ed.",
+        "Trộn thì hiện tại và quá khứ trong story.",
+        "Nhầm preposition (in/on/at) và article (a/the).",
+        "Chỉ dùng câu đơn ngắn, không có câu phức."
+      ],
+      "band_descriptors": {
+        "5": "Dùng đa dạng từ vựng quen thuộc một cách phù hợp, thỉnh thoảng dùng chưa đúng các từ ít phổ biến hơn. Dùng đa dạng cấu trúc ngữ pháp đơn giản và một số cấu trúc phức với mức kiểm soát tốt. Lỗi không cản trở giao tiếp.",
+        "4": "Đạt phần lớn tiêu chí band 5 nhưng chưa ổn định; chưa xuống mức band 3.",
+        "3": "Dùng từ vựng quen thuộc nhìn chung phù hợp, thỉnh thoảng lặp từ. Dùng cấu trúc đơn giản với mức kiểm soát tốt. Lỗi có thể thấy rõ nhưng vẫn xác định được nghĩa.",
+        "2": "Nằm giữa band 3 và band 1.",
+        "1": "Dùng từ vựng cơ bản ở mức khá phù hợp. Dùng cấu trúc đơn giản với mức kiểm soát nhất định. Lỗi có thể làm cản trở nghĩa ở một số chỗ.",
+        "0": "Ngôn ngữ dưới mức band 1."
+      }
+    }
+  ],
+
+  "task_type_specifics": {
+    "email": {
+      "content_points": "Mỗi ghi chú (notes) trong đề là một content point bắt buộc.",
+      "conventions": ["greeting", "reply to every note", "closing phrase", "sign-off"],
+      "register": "Thân mật hoặc trung tính theo người nhận; không dùng văn phong quá trang trọng nếu viết cho bạn."
+    },
+    "article": {
+      "content_points": "Các phần mà đề yêu cầu (vd: mô tả, nêu ý kiến, lý do, lời khuyên).",
+      "conventions": ["title or engaging opening", "opinion with reasons", "address the reader", "closing thought"],
+      "register": "Trung tính, thân thiện, thu hút người đọc."
+    },
+    "story": {
+      "content_points": "Câu mở đầu hoặc tiêu đề bắt buộc của đề và diễn biến đi kèm.",
+      "conventions": ["use the given sentence or title", "setting and characters", "sequence of events", "ending"],
+      "register": "Văn kể chuyện, thì quá khứ nhất quán (past simple, past continuous, past perfect cơ bản)."
+    }
+  },
+
+  "output_contract": {
+    "format": "JSON duy nhất, không kèm văn bản khác.",
+    "fields": {
+      "skill": "Write",
+      "level": "B1 Prelim",
+      "part": "1 | 2",
+      "task_type": "email | article | story",
+      "word_count": "number",
+      "flags": ["word_count_too_short", "word_count_too_long", "copied_from_prompt", "possible_memorised_text", "not_assessable_missing_prompt"],
+      "content_points_check": [
+        { "point": "string (ý bắt buộc trong đề)", "status": "covered | partial | missing", "evidence_quote": "string | null" }
+      ],
+      "criteria": [
+        {
+          "id": "content | communicative_achievement | organisation | language",
+          "score": "integer 0-5 | null",
+          "band_matched": "string (mô tả band đã khớp)",
+          "reason_vi": "string (1-3 câu, giải thích vì sao đúng band này)",
+          "strengths": [{ "quote": "string", "note_vi": "string" }],
+          "weaknesses": [
+            {
+              "quote": "string (nguyên văn từ bài)",
+              "issue_type": "string (lấy từ vocabulary_error_types / grammar_error_types hoặc vấn đề của tiêu chí)",
+              "impact": "impedes_meaning | noticeable_meaning_clear | minor_slip",
+              "explanation_vi": "string",
+              "suggested_fix_en": "string"
+            }
+          ]
+        }
+      ],
+      "linking_devices": {
+        "used_correctly": ["string"],
+        "used_incorrectly": [{ "quote": "string", "problem_vi": "string" }],
+        "missing_types_vi": ["string (loại từ nối còn thiếu, vd contrast, sequence)"]
+      },
+      "total_score": "integer 0-20 | null",
+      "average_band": "number | null",
+      "indicative_level": "string",
+      "top_3_priorities_vi": ["string", "string", "string"]
+    }
+  }
+}

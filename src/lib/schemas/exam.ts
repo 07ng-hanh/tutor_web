@@ -1,6 +1,35 @@
 import { z } from "zod";
 import { ALLOWED_UPLOAD_MIME_TYPES, MAX_UPLOAD_BYTES } from "@/lib/schemas/note-submission";
 
+export const EXAM_FOUR_SKILLS = [
+  "Reading",
+  "Listening",
+  "Speaking",
+  "Writing",
+] as const;
+
+export type ExamFourSkill = (typeof EXAM_FOUR_SKILLS)[number];
+
+export const EXAM_SKILL_SHORT_CODES: Record<ExamFourSkill, "R" | "L" | "S" | "W"> =
+  {
+    Reading: "R",
+    Listening: "L",
+    Speaking: "S",
+    Writing: "W",
+  };
+
+export const EXAM_CEFR_LEVELS = [
+  "A1",
+  "A2",
+  "A2-B1",
+  "B1",
+  "B1+",
+  "B2",
+  "C1",
+] as const;
+
+export type ExamCefrLevel = (typeof EXAM_CEFR_LEVELS)[number];
+
 export const EXAM_TYPES = [
   "AEAS",
   "ESL",

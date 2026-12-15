@@ -1,0 +1,247 @@
+{
+  "meta": {
+    "exam": "Cambridge English: B1 Preliminary (PET) - bản cập nhật 2020",
+    "level": "B1 Prelim",
+    "skill": "Speak",
+    "file_version": "1.0.0",
+    "rubric_language": "Mô tả tiêu chí bằng tiếng Việt; thuật ngữ chuyên môn, ví dụ lỗi giữ nguyên tiếng Anh.",
+    "source_note": "Bám theo thang chấm Cambridge B1 Preliminary Speaking: 4 tiêu chí phân tích (Grammar and Vocabulary, Discourse Management, Pronunciation, Interactive Communication) thang 0-5 và Global Achievement thang 0-5 (nhân hệ số 2 = 10 điểm, tổng bài thi 30 điểm). Các mục trong house_rules là quy ước nội bộ của gia sư."
+  },
+
+  "exam_format": {
+    "paper": "Speaking (10-12 phút mỗi cặp thí sinh, 4 phần)",
+    "parts": [
+      {
+        "part": 1,
+        "task_type": "interview",
+        "duration_minutes": "2-3",
+        "description_vi": "Hội thoại ngắn với giám khảo về thông tin cá nhân, sở thích, thói quen, học tập."
+      },
+      {
+        "part": 2,
+        "task_type": "extended_turn_photo_description",
+        "duration_minutes": "2-3",
+        "description_vi": "Mỗi thí sinh miêu tả một bức ảnh màu trong khoảng 1 phút (nói liên tục, mô tả người, vật, hoạt động, bối cảnh)."
+      },
+      {
+        "part": 3,
+        "task_type": "collaborative_task",
+        "duration_minutes": "2-3",
+        "description_vi": "Hai thí sinh cùng thảo luận một tình huống có hình gợi ý, đề xuất, phản hồi và thống nhất lựa chọn."
+      },
+      {
+        "part": 4,
+        "task_type": "general_discussion",
+        "duration_minutes": "3-4",
+        "description_vi": "Thảo luận mở rộng theo chủ đề của Part 3, trả lời câu hỏi ý kiến và tương tác với bạn thi."
+      }
+    ]
+  },
+
+  "input_contract": {
+    "description_vi": "Dữ liệu gửi cho AI để chấm Speaking từ ghi chú quan sát của giáo viên và câu trích của học sinh (không dùng audio/transcript tự động).",
+    "required_fields": {
+      "part": "1 | 2 | 3 | 4 | full_test",
+      "tutor_notes": "Ghi chú chi tiết của giáo viên về phát âm, độ trôi chảy, ngập ngừng, phản xạ, tương tác, ngữ pháp, từ vựng.",
+      "student_quotes": "Các câu/cụm từ học sinh đã nói nguyên văn do giáo viên ghi chép lại."
+    },
+    "optional_fields": {
+      "task_prompt": "Chủ đề, câu hỏi phỏng vấn hoặc mô tả bức ảnh/tình huống.",
+      "student_code": "Mã học sinh, thay cho tên thật.",
+      "metrics": "Số từ trung bình/câu trả lời, số lần ngập ngừng, có tự sửa lỗi (self-correction) hay không."
+    }
+  },
+
+  "ai_instructions": {
+    "role": "Bạn là giám khảo Cambridge B1 Preliminary Speaking, chấm STRICT theo đúng các tiêu chí trong file này.",
+    "strict_rules": [
+      "1. Chỉ dùng 4 tiêu chí phân tích (grammar_and_vocabulary, discourse_management, pronunciation, interactive_communication) và global_achievement. Không tự thêm tiêu chí khác.",
+      "2. Mỗi tiêu chí cho đúng 1 số nguyên từ 0 đến 5. Cấm điểm lẻ hoặc khoảng điểm.",
+      "3. Mọi nhận định phải trích dẫn nguyên văn từ tutor_notes hoặc student_quotes vào evidence. Không tự bịa câu nói hoặc lỗi phát âm không có trong đầu vào.",
+      "4. Nếu tutor_notes và student_quotes KHÔNG có thông tin để đánh giá một tiêu chí (ví dụ không ghi nhận gì về pronunciation hoặc interactive_communication), BẮT BUỘC trả score là null kèm lý do 'not_assessable_insufficient_notes', tuyệt đối không đoán.",
+      "5. Không dùng điểm của tiêu chí này để suy ra tiêu chí khác (vd: nói chậm do ngập ngừng thuộc Discourse Management, không trừ vào Grammar).",
+      "6. Khi phân vân giữa hai band liền kề, chọn band THẤP hơn nếu thiếu bằng chứng vững cho band cao.",
+      "7. Chỉ dùng student_code, không nhắc tên thật học sinh.",
+      "8. Đầu ra CHỈ là một JSON đúng output_contract, không có văn bản ngoài JSON."
+    ],
+    "output_language": {
+      "explanations": "Tiếng Việt",
+      "quotes_and_corrections": "Tiếng Anh (nguyên văn câu nói và cách sửa gợi ý)"
+    }
+  },
+
+  "scoring": {
+    "analytical_scale": "0-5, số nguyên cho mỗi tiêu chí",
+    "global_achievement_scale": "0-5, số nguyên (quy đổi x2 = 10 điểm khi tính tổng bài thi 30 điểm)",
+    "speaking_paper_total": 30,
+    "indicative_level_from_average_band": [
+      { "average_band": "4.0-5.0", "indicative": "B1 vững, tiệm cận B2" },
+      { "average_band": "3.0-3.9", "indicative": "Đạt B1 (band 3 là mức đạt chuẩn B1)" },
+      { "average_band": "2.0-2.9", "indicative": "Dưới B1, khoảng A2+" },
+      { "average_band": "0-1.9", "indicative": "A2 hoặc thấp hơn" }
+    ]
+  },
+
+  "house_rules": {
+    "note": "Quy ước theo dõi của gia sư từ ghi chú text.",
+    "part2_target_duration_seconds": 60,
+    "hesitation_flag_threshold": "Nếu ghi chú nêu ngập ngừng lặp lại làm đứt câu liên tục hoặc chỉ trả lời 1-3 từ/lượt ở Part 2/4, ghi flag 'excessive_hesitation_or_short_turns'."
+  },
+
+  "criteria": [
+    {
+      "id": "grammar_and_vocabulary",
+      "name_en": "Grammar and Vocabulary",
+      "name_vi": "Ngữ pháp và từ vựng khi nói",
+      "max_score": 5,
+      "what_it_measures_vi": "Độ chính xác và phạm vi cấu trúc ngữ pháp đơn giản/phức, cùng vốn từ vựng phù hợp chủ đề quen thuộc.",
+      "checklist": [
+        "Cấu trúc đơn giản (present simple, past simple, future, modals cơ bản) có được kiểm soát tốt không.",
+        "Có cố gắng dùng cấu trúc phức hơn (because, when, if, relative clauses, comparatives) khi nói dài không.",
+        "Từ vựng đủ để diễn đạt ý trong chủ đề quen thuộc (miêu tả ảnh, sở thích, trường học, kế hoạch) hay phải bí từ/lặp từ nhiều.",
+        "Lỗi ngữ pháp/từ vựng có làm người nghe hiểu nhầm hoặc không hiểu ý không."
+      ],
+      "common_problems_vi": [
+        "Quên chia động từ quá khứ khi kể chuyện hoặc quên -s ngôi thứ 3.",
+        "Thiếu 'to be' (e.g. 'She wearing a red shirt' thay vì 'She is wearing...').",
+        "Dùng sai thì hiện tại tiếp diễn khi miêu tả ảnh Part 2.",
+        "Bí từ vựng đời sống thường ngày khi miêu tả đồ vật/hành động trong ảnh."
+      ],
+      "band_descriptors": {
+        "5": "Kiểm soát tốt cấu trúc ngữ pháp đơn giản và cố gắng dùng một số cấu trúc phức. Dùng vốn từ phù hợp để nói về nhiều tình huống quen thuộc.",
+        "4": "Đạt phần lớn tiêu chí band 5 nhưng độ kiểm soát chưa đều; chưa xuống mức band 3.",
+        "3": "Kiểm soát tốt cấu trúc đơn giản. Dùng vốn từ phù hợp cho các chủ đề quen thuộc hàng ngày.",
+        "2": "Nằm giữa band 3 và band 1.",
+        "1": "Kiểm soát hạn chế các cấu trúc đơn giản. Vốn từ đủ cho tình huống cơ bản nhưng còn hạn chế.",
+        "0": "Thể hiện dưới mức band 1."
+      }
+    },
+    {
+      "id": "discourse_management",
+      "name_en": "Discourse Management",
+      "name_vi": "Tổ chức lời nói và độ trôi chảy",
+      "max_score": 5,
+      "what_it_measures_vi": "Khả năng nói thành đoạn có liên kết, đúng trọng tâm, không ngập ngừng quá mức.",
+      "checklist": [
+        "Part 2: có nói được đoạn liên tục ~1 phút không hay chỉ nói 2-3 câu rồi dừng.",
+        "Part 1 & 4: có mở rộng câu trả lời kèm lý do/ví dụ (because, so, for example) thay vì chỉ trả lời Yes/No.",
+        "Các ý có sắp xếp hợp lý và nối với nhau bằng từ nối nói tự nhiên (and, but, because, also, on the left/right, first, then) không.",
+        "Tần suất ngập ngừng, lặp từ, ngắt quãng giữa câu; có tự sửa lỗi (self-correction) mượt không."
+      ],
+      "common_problems_vi": [
+        "Trả lời quá ngắn (dưới 5-7 từ/lượt), cần giáo viên hỏi gợi ý liên tục.",
+        "Ngập ngừng lâu giữa các từ (uhm, er) làm đứt mạch.",
+        "Liệt kê rời rạc trong Part 2 mà không liên kết vị trí/ngữ cảnh."
+      ],
+      "band_descriptors": {
+        "5": "Nói được các lượt dài phù hợp nhiệm vụ dù thỉnh thoảng ngập ngừng. Lời nói phù hợp yêu cầu, ít lặp lại, dùng được các từ nối cơ bản để liên kết ý.",
+        "4": "Đạt phần lớn tiêu chí band 5 nhưng còn ngập ngừng hoặc lặp ý hơn một chút.",
+        "3": "Nói được các lượt liên kết ở mức độ cơ bản. Có ngập ngừng rõ nhưng vẫn giữ được mạch ý liên quan.",
+        "2": "Nằm giữa band 3 và band 1.",
+        "1": "Nói rất ngắn, thường rời rạc và ngập ngừng nhiều; khó nối các ý thành đoạn.",
+        "0": "Thể hiện dưới mức band 1."
+      }
+    },
+    {
+      "id": "pronunciation",
+      "name_en": "Pronunciation",
+      "name_vi": "Phát âm",
+      "max_score": 5,
+      "what_it_measures_vi": "Mức độ dễ nghe (intelligibility), âm đơn/âm cuối, trọng âm từ, trọng âm câu và ngữ điệu.",
+      "checklist": [
+        "Người nghe có hiểu dễ dàng không hay phải căng tai đoán từ.",
+        "Âm cuối (final sounds: /s/, /z/, /t/, /d/, /tʃ/, /k/) có bị nuốt hay rơi không.",
+        "Trọng âm từ đa âm tiết (word stress) có đúng vị trí không.",
+        "Ngữ điệu (intonation) và trọng âm câu có tự nhiên hay nói ngang đều."
+      ],
+      "common_problems_vi": [
+        "Rơi âm cuối số nhiều -s/-es và quá khứ -ed.",
+        "Nhầm các cặp âm khó với học sinh Việt (/θ/-/t/, /ð/-/d/, /ʃ/-/s/, /v/-/w/).",
+        "Đọc sai trọng âm từ quen thuộc khiến người nghe hiểu nhầm."
+      ],
+      "band_descriptors": {
+        "5": "Dễ nghe và rõ ràng. Ngữ điệu nhìn chung phù hợp, trọng âm câu và từ đặt đúng đa số chỗ, phát âm các âm đơn rõ ràng.",
+        "4": "Đạt phần lớn tiêu chí band 5 nhưng đôi chỗ còn thiếu tự nhiên hoặc sai âm nhẹ.",
+        "3": "Nhìn chung dễ nghe dù còn ảnh hưởng giọng mẹ đẻ (L1), có một số lỗi âm đơn nhưng không gây hiểu nhầm lớn.",
+        "2": "Nằm giữa band 3 và band 1.",
+        "1": "Phát âm thường gây khó nghe cho người nghe; lỗi âm và trọng âm ảnh hưởng đến khả năng hiểu.",
+        "0": "Thể hiện dưới mức band 1."
+      }
+    },
+    {
+      "id": "interactive_communication",
+      "name_en": "Interactive Communication",
+      "name_vi": "Giao tiếp tương tác",
+      "max_score": 5,
+      "what_it_measures_vi": "Khả năng chủ động mở ý, phản hồi đúng lúc, giữ nhịp hội thoại và thương lượng thống nhất (đặc biệt ở Part 3 & 4).",
+      "checklist": [
+        "Có lắng nghe và đáp lại trực tiếp ý của đối phương/giám khảo không (e.g. 'That's a good idea, but...', 'I agree because...').",
+        "Có chủ động gợi ý hoặc hỏi lại bạn/giám khảo ('What do you think?', 'Shall we choose...?') không.",
+        "Khi bị bí hoặc chưa nghe rõ, có biết cách xử lý hội thoại ('Could you repeat that, please?') không."
+      ],
+      "common_problems_vi": [
+        "Chỉ chờ người khác hỏi mới nói, không chủ động hỏi lại ở Part 3.",
+        "Nói độc thoại ý của mình mà không phản hồi ý bạn vừa nêu.",
+        "Chỉ nói 'I agree' rồi im lặng, không nêu lý do hay đề xuất tiếp."
+      ],
+      "band_descriptors": {
+        "5": "Chủ động bắt đầu và phản hồi phù hợp. Duy trì và phát triển tương tác, biết thương lượng hướng tới kết luận chung.",
+        "4": "Đạt phần lớn tiêu chí band 5 nhưng chưa đều trong suốt các phần tương tác.",
+        "3": "Bắt đầu và phản hồi phù hợp ở các tình huống đơn giản. Duy trì được trao đổi dù đôi lúc cần hỗ trợ.",
+        "2": "Nằm giữa band 3 và band 1.",
+        "1": "Giữ tương tác ở mức tối thiểu; phản hồi chậm hoặc thụ động, cần hỗ trợ nhiều.",
+        "0": "Thể hiện dưới mức band 1."
+      }
+    },
+    {
+      "id": "global_achievement",
+      "name_en": "Global Achievement",
+      "name_vi": "Đánh giá tổng thể giao tiếp",
+      "max_score": 5,
+      "what_it_measures_vi": "Ấn tượng tổng thể về năng lực xử lý toàn bộ bài thi nói B1 (trong bài thi thật điểm này được nhân 2 để thành 10/30).",
+      "checklist": [
+        "Tổng hòa khả năng hoàn thành nhiệm vụ giao tiếp qua cả 4 phần.",
+        "Mức độ tự tin, phản xạ tự nhiên và hiệu quả truyền đạt chung."
+      ],
+      "band_descriptors": {
+        "5": "Xử lý tốt các tình huống quen thuộc và một số tình huống ít quen hơn; giao tiếp tự tin, mạch lạc.",
+        "4": "Nằm giữa band 5 và band 3.",
+        "3": "Xử lý được các tình huống giao tiếp hàng ngày quen thuộc dù đôi lúc còn ngập ngừng hoặc cần hỗ trợ.",
+        "2": "Nằm giữa band 3 và band 1.",
+        "1": "Xử lý hạn chế ngay cả trong các tình huống giao tiếp cơ bản.",
+        "0": "Dưới mức band 1."
+      }
+    }
+  ],
+
+  "output_contract": {
+    "format": "JSON duy nhất, không kèm văn bản khác.",
+    "fields": {
+      "skill": "Speak",
+      "level": "B1 Prelim",
+      "part": "1 | 2 | 3 | 4 | full_test",
+      "flags": ["excessive_hesitation_or_short_turns", "not_assessable_insufficient_notes"],
+      "criteria": [
+        {
+          "id": "grammar_and_vocabulary | discourse_management | pronunciation | interactive_communication | global_achievement",
+          "score": "integer 0-5 | null",
+          "band_matched": "string",
+          "reason_vi": "string",
+          "strengths": [{ "quote": "string", "note_vi": "string" }],
+          "weaknesses": [
+            {
+              "quote": "string",
+              "issue_type": "string",
+              "explanation_vi": "string",
+              "suggested_fix_en": "string"
+            }
+          ]
+        }
+      ],
+      "weighted_total_out_of_30": "integer 0-30 | null (chỉ tính khi đủ cả 5 thang điểm: 4 tiêu chí + 2 * global_achievement)",
+      "average_band": "number | null",
+      "indicative_level": "string",
+      "top_3_priorities_vi": ["string", "string", "string"]
+    }
+  }
+}

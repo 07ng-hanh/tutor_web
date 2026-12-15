@@ -1,16 +1,18 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { ExternalLink, Trash2 } from "lucide-react";
-import {
-  deleteSubmissionAction,
-  getSubmissionSignedUrlAction,
-} from "@/app/actions/sessions";
+import { ExternalLink, MessageSquareText } from "lucide-react";
+import { getSubmissionSignedUrlAction } from "@/app/actions/sessions";
+import { SubmissionDetailDialog } from "@/components/sessions/submission-detail-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -19,65 +21,164 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { SubjectRow, SubmissionRow } from "@/lib/types/database";
+import {
+  grammarSectionAnalysisSchema,
+  vocabSectionAnalysisSchema,
+  writingSectionAnalysisSchema,
+} from "@/lib/schemas/submission-analysis";
+import type { SubmissionRow } from "@/lib/types/database";
 
-const TYPE_LABELS: Record<SubmissionRow["submission_type"], string> = {
-  image: "Ảnh",
-  pdf: "PDF",
-  text: "Text",
-  audio: "Audio",
-};
+const SECTION_GROUPS: Array<{
+  kind: "vocabulary" | "grammar" | "writing";
+  title: string;
+}> = [
+  { kind: "vocabulary", title: "1. Từ vựng" },
+  { kind: "grammar", title: "2. Ngữ pháp" },
+  { kind: "writing", title: "3. Writing" },
+];
 
-function formatFileSize(bytes: number | null): string {
-  if (!bytes || bytes <= 0) return "—";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+function getSectionMetricBadge(sub: SubmissionRow): string | null {
+  if (!sub.ai_analysis) return null;
+  if (sub.section_kind === "vocabulary") {
+    const p = vocabSectionAnalysisSchema.safeParse(sub.ai_analysis);
+    return p.success ? `${p.data.items.length} từ` : null;
+  }
+  if (sub.section_kind === "grammar") {
+    const p = grammarSectionAnalysisSchema.safeParse(sub.ai_analysis);
+    return p.success ? `${p.data.items.length} mục` : null;
+  }
+  if (sub.section_kind === "writing") {
+    const p = writingSectionAnalysisSchema.safeParse(sub.ai_analysis);
+    if (!p.success || !p.data.grading) return null;
+    const g = p.data.grading;
+    return g.total_score !== null
+      ? `${g.total_score}/20 · ${g.indicative_level}`
+      : `${g.word_count} từ`;
+  }
+  return null;
 }
 
 export function SubmissionsList({
   submissions,
-  subjects,
   studentId,
   sessionId,
 }: {
   submissions: SubmissionRow[];
-  subjects: SubjectRow[];
   studentId: string;
   sessionId: string;
 }) {
-  const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [activeSub, setActiveSub] = useState<SubmissionRow | null>(null);
 
-  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
-
-  function handleOpenFile(submissionId: string) {
+  function handleOpenFile(sub: SubmissionRow) {
+    if (!sub.storage_path) {
+      setActiveSub(sub);
+      return;
+    }
     setError(null);
     startTransition(async () => {
-      const res = await getSubmissionSignedUrlAction(submissionId);
+      const res = await getSubmissionSignedUrlAction(sub.id);
       if (!res.ok || !res.url) {
-        setError(res.error ?? "Không mở được file.");
+        setError(res.error ?? "Không mở được tệp bài làm.");
         return;
       }
       window.open(res.url, "_blank", "noopener,noreferrer");
     });
   }
 
-  function handleDelete(submissionId: string) {
-    setError(null);
-    startTransition(async () => {
-      const res = await deleteSubmissionAction({
-        submissionId,
-        studentId,
-        sessionId,
-      });
-      if (!res.ok) {
-        setError(res.error ?? "Không xóa được bài làm.");
-        return;
-      }
-      router.refresh();
-    });
+  const uncategorized = submissions.filter(
+    (s) =>
+      s.section_kind !== "vocabulary" &&
+      s.section_kind !== "grammar" &&
+      s.section_kind !== "writing"
+  );
+
+  function renderGroupTable(label: string, items: SubmissionRow[]) {
+    return (
+      <div key={label} className="flex flex-col gap-2">
+        <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          {label} ({items.length})
+        </h3>
+        <div className="rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-2/5">Bài làm</TableHead>
+                <TableHead>Nhận xét</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={2}
+                    className="py-3 text-center text-xs text-muted-foreground"
+                  >
+                    Chưa có mục nào trong phần {label.toLowerCase()}.
+                  </TableCell>
+                </TableRow>
+              ) : (
+                items.map((sub) => {
+                  const badgeText = getSectionMetricBadge(sub);
+                  const commentText =
+                    sub.teacher_feedback?.trim() ||
+                    "Chưa có nhận xét — bấm để xem / chấm bài hoặc ghi nhận xét.";
+
+                  return (
+                    <TableRow key={sub.id}>
+                      <TableCell className="align-top whitespace-normal">
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => handleOpenFile(sub)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 text-left text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                        >
+                          <span>{sub.title}</span>
+                          {sub.storage_path ? (
+                            <ExternalLink
+                              className="size-3.5 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : null}
+                        </button>
+                        {sub.page_numbers && sub.page_numbers.length > 0 ? (
+                          <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+                            Trang: {sub.page_numbers.join(", ")}
+                          </p>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="align-top whitespace-normal">
+                        <button
+                          type="button"
+                          onClick={() => setActiveSub(sub)}
+                          className="flex w-full cursor-pointer flex-col items-start gap-1 rounded-md p-1.5 text-left transition-colors hover:bg-muted/60"
+                        >
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {badgeText ? (
+                              <Badge variant="secondary" className="text-[11px]">
+                                {badgeText}
+                              </Badge>
+                            ) : null}
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-primary">
+                              <MessageSquareText className="size-3" aria-hidden="true" />
+                              Xem / sửa nhận xét
+                            </span>
+                          </div>
+                          <p className="line-clamp-3 text-xs leading-relaxed text-foreground">
+                            {commentText}
+                          </p>
+                        </button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -86,8 +187,13 @@ export function SubmissionsList({
         <CardTitle className="text-base">
           Bài làm đã lưu ({submissions.length})
         </CardTitle>
+        <CardDescription>
+          Tách thành 3 phần (Từ vựng, Ngữ pháp, Writing). Bấm tên bài để mở
+          ảnh/PDF trong tab mới; bấm vào cột Nhận xét để xem bảng/copy danh
+          sách, sửa OCR hoặc chỉnh sửa nhận xét.
+        </CardDescription>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      <CardContent className="flex flex-col gap-4">
         {error ? (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
@@ -99,83 +205,31 @@ export function SubmissionsList({
             Chưa có bài làm nào được tải lên trong buổi này.
           </p>
         ) : (
-          <div className="rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Bài làm</TableHead>
-                  <TableHead>Loại / Môn</TableHead>
-                  <TableHead>Chi tiết</TableHead>
-                  <TableHead>Thao tác</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {submissions.map((sub) => {
-                  const subj = sub.subject_id
-                    ? subjectMap.get(sub.subject_id)
-                    : undefined;
-
-                  return (
-                    <TableRow key={sub.id}>
-                      <TableCell className="font-medium whitespace-normal">
-                        {sub.title}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-1">
-                          <Badge variant="secondary">
-                            {TYPE_LABELS[sub.submission_type]}
-                          </Badge>
-                          {subj ? (
-                            <Badge variant="outline" translate="no">
-                              {subj.code}
-                            </Badge>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                      <TableCell className="max-w-xs whitespace-normal text-xs text-muted-foreground">
-                        {sub.submission_type === "text" ? (
-                          <span className="line-clamp-2">{sub.text_content}</span>
-                        ) : (
-                          <span className="tabular-nums">
-                            {sub.file_name} ({formatFileSize(sub.file_size_bytes)})
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-1.5">
-                          {sub.storage_path ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={isPending}
-                              onClick={() => handleOpenFile(sub.id)}
-                              className="min-h-9 cursor-pointer"
-                            >
-                              <ExternalLink data-icon="inline-start" aria-hidden="true" />
-                              Mở file
-                            </Button>
-                          ) : null}
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Xóa bài làm ${sub.title}`}
-                            disabled={isPending}
-                            onClick={() => handleDelete(sub.id)}
-                            className="cursor-pointer text-muted-foreground hover:text-destructive"
-                          >
-                            <Trash2 className="size-4" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+          <div className="flex flex-col gap-4">
+            {SECTION_GROUPS.map((group) =>
+              renderGroupTable(
+                group.title,
+                submissions.filter((s) => s.section_kind === group.kind)
+              )
+            )}
+            {uncategorized.length > 0
+              ? renderGroupTable("Tệp gốc / Khác", uncategorized)
+              : null}
           </div>
         )}
+
+        {activeSub ? (
+          <SubmissionDetailDialog
+            key={`${activeSub.id}-${activeSub.updated_at}`}
+            submission={activeSub}
+            studentId={studentId}
+            sessionId={sessionId}
+            open={true}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen) setActiveSub(null);
+            }}
+          />
+        ) : null}
       </CardContent>
     </Card>
   );

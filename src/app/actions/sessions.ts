@@ -2,8 +2,20 @@
 
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
+import {
+  analyzeUploadedSubmissionFile,
+  gradeWritingStrictlyWithRubric,
+} from "@/lib/ai/submission-analyzer";
 import { derivePhaseFromDate, deriveWeekNumber } from "@/lib/date-utils";
 import { writeLineToSessionNote } from "@/lib/notes/session-note";
+import { extractPdfPages, getPdfPageCount } from "@/lib/pdf/split-pdf";
+import {
+  buildDefaultGrammarComment,
+  buildDefaultVocabComment,
+  buildDefaultWritingComment,
+  regradeWritingSubmissionSchema,
+  updateSubmissionFeedbackSchema,
+} from "@/lib/schemas/submission-analysis";
 import {
   appendSessionNoteSchema,
   createSessionSchema,
@@ -581,9 +593,11 @@ export async function createSubmissionAction(rawInput: unknown): Promise<{
         session_id: input.sessionId,
         student_id: input.studentId,
         subject_id: input.subjectId,
+        section_kind: input.sectionKind ?? (input.submissionType === "text" ? "writing" : "original"),
         title: input.title,
         submission_type: input.submissionType,
         text_content: input.textContent ?? null,
+        ocr_text: input.submissionType === "text" ? (input.textContent ?? null) : null,
         storage_path: input.storagePath ?? null,
         file_name: input.fileName ?? null,
         mime_type: input.mimeType ?? null,
@@ -606,6 +620,414 @@ export async function createSubmissionAction(rawInput: unknown): Promise<{
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Lỗi lưu bài làm.",
+    };
+  }
+}
+
+/**
+ * Tải lên file bài làm scan (PDF/ảnh), tự động gửi AI tách làm 3 phần:
+ * 1) Từ vựng, 2) Ngữ pháp, 3) Writing (kèm OCR text + chấm điểm STRICT theo Write.json).
+ * Nếu là PDF nhiều trang và có danh sách trang riêng cho phần nào, dùng pdf-lib tách file PDF riêng cho phần đó.
+ */
+export async function createAndAnalyzeSubmissionAction(rawInput: unknown): Promise<{
+  ok: boolean;
+  createdCount?: number;
+  aiWarning?: string;
+  error?: string;
+}> {
+  try {
+    const parsed = createSubmissionSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Dữ liệu bài làm không hợp lệ.",
+      };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
+
+    if (input.storagePath) {
+      const expectedPrefix = `${userId}/${input.studentId}/`;
+      if (!input.storagePath.startsWith(expectedPrefix)) {
+        return {
+          ok: false,
+          error: "Đường dẫn file Storage không thuộc học sinh này.",
+        };
+      }
+    }
+
+    const shouldSplitAnalyze =
+      input.autoSplitAndAnalyze !== false &&
+      (input.submissionType === "image" || input.submissionType === "pdf") &&
+      Boolean(input.storagePath) &&
+      Boolean(input.mimeType);
+
+    if (!shouldSplitAnalyze || !input.storagePath || !input.mimeType) {
+      const single = await createSubmissionAction(rawInput);
+      return single.ok
+        ? { ok: true, createdCount: 1 }
+        : { ok: false, error: single.error };
+    }
+
+    const [{ data: student }, { data: blob, error: dlErr }] = await Promise.all([
+      supabase
+        .from("students")
+        .select("id, student_code, full_name")
+        .eq("id", input.studentId)
+        .eq("owner_id", userId)
+        .maybeSingle(),
+      supabase.storage.from("tutor-files").download(input.storagePath),
+    ]);
+
+    if (!student) {
+      return { ok: false, error: "Không tìm thấy học sinh." };
+    }
+
+    if (dlErr || !blob) {
+      return {
+        ok: false,
+        error: `Không đọc được tệp vừa tải lên: ${dlErr?.message ?? ""}`,
+      };
+    }
+
+    const fileBytes = new Uint8Array(await blob.arrayBuffer());
+    let totalPages = 1;
+    if (input.submissionType === "pdf") {
+      try {
+        totalPages = Math.max(1, await getPdfPageCount(fileBytes));
+      } catch {
+        totalPages = 1;
+      }
+    }
+
+    try {
+      const { extraction, writingGrading } = await analyzeUploadedSubmissionFile({
+        fileBytes,
+        mimeType: input.mimeType,
+        fileName: input.fileName ?? input.title,
+        totalPages,
+        studentCode: student.student_code,
+        studentName: student.full_name,
+      });
+
+      const safeBase = sanitizeStorageFileName(input.title);
+
+      async function resolveSectionFile(
+        sectionKind: "vocabulary" | "grammar" | "writing",
+        rawPages: number[]
+      ): Promise<{
+        storagePath: string;
+        fileName: string;
+        mimeType: string;
+        fileSizeBytes: number;
+        pageNumbers: number[];
+        isSplitFile: boolean;
+      }> {
+        const cleanPages = Array.from(
+          new Set(rawPages.filter((p) => Number.isInteger(p) && p >= 1 && p <= totalPages))
+        ).sort((a, b) => a - b);
+
+        if (
+          input.submissionType === "pdf" &&
+          totalPages > 1 &&
+          cleanPages.length > 0 &&
+          cleanPages.length < totalPages
+        ) {
+          try {
+            const splitBytes = await extractPdfPages(fileBytes, cleanPages);
+            if (splitBytes && splitBytes.byteLength > 0) {
+              const splitName = `${safeBase}-${sectionKind}.pdf`;
+              const splitPath = `${userId}/${input.studentId}/${input.sessionId}/${crypto.randomUUID()}-${splitName}`;
+              const { error: upErr } = await supabase.storage
+                .from("tutor-files")
+                .upload(splitPath, splitBytes, {
+                  contentType: "application/pdf",
+                  upsert: false,
+                });
+
+              if (!upErr) {
+                return {
+                  storagePath: splitPath,
+                  fileName: splitName,
+                  mimeType: "application/pdf",
+                  fileSizeBytes: splitBytes.byteLength,
+                  pageNumbers: cleanPages,
+                  isSplitFile: true,
+                };
+              }
+            }
+          } catch {
+            // Fall through to sharing source file
+          }
+        }
+
+        return {
+          storagePath: input.storagePath ?? "",
+          fileName: input.fileName ?? `${safeBase}.pdf`,
+          mimeType: input.mimeType ?? "application/pdf",
+          fileSizeBytes: input.fileSizeBytes ?? fileBytes.byteLength,
+          pageNumbers: cleanPages.length > 0 ? cleanPages : [1],
+          isSplitFile: false,
+        };
+      }
+
+      const [vocabFile, grammarFile, writingFile] = await Promise.all([
+        resolveSectionFile("vocabulary", extraction.vocabulary.pageNumbers),
+        resolveSectionFile("grammar", extraction.grammar.pageNumbers),
+        resolveSectionFile("writing", extraction.writing.pageNumbers),
+      ]);
+
+      const writingComment = writingGrading
+        ? buildDefaultWritingComment(writingGrading)
+        : extraction.writing.found
+          ? "Đã OCR bài viết Writing. Bấm để xem văn bản OCR và chấm điểm AI."
+          : "Không phát hiện bài viết Writing trong tệp.";
+
+      const rowsToInsert = [
+        {
+          owner_id: userId,
+          session_id: input.sessionId,
+          student_id: input.studentId,
+          subject_id: input.subjectId,
+          section_kind: "vocabulary" as const,
+          title: `${input.title} — Từ vựng`,
+          submission_type: input.submissionType,
+          storage_path: vocabFile.storagePath,
+          file_name: vocabFile.fileName,
+          mime_type: vocabFile.mimeType,
+          file_size_bytes: vocabFile.fileSizeBytes,
+          page_numbers: vocabFile.pageNumbers,
+          ai_analysis: {
+            found: extraction.vocabulary.found,
+            items: extraction.vocabulary.items,
+            summaryVi: extraction.vocabulary.summaryVi,
+          },
+          teacher_feedback: buildDefaultVocabComment(
+            extraction.vocabulary.items,
+            extraction.vocabulary.summaryVi
+          ),
+        },
+        {
+          owner_id: userId,
+          session_id: input.sessionId,
+          student_id: input.studentId,
+          subject_id: input.subjectId,
+          section_kind: "grammar" as const,
+          title: `${input.title} — Ngữ pháp`,
+          submission_type: input.submissionType,
+          storage_path: grammarFile.storagePath,
+          file_name: grammarFile.fileName,
+          mime_type: grammarFile.mimeType,
+          file_size_bytes: grammarFile.fileSizeBytes,
+          page_numbers: grammarFile.pageNumbers,
+          ai_analysis: {
+            found: extraction.grammar.found,
+            items: extraction.grammar.items,
+            summaryVi: extraction.grammar.summaryVi,
+          },
+          teacher_feedback: buildDefaultGrammarComment(
+            extraction.grammar.items,
+            extraction.grammar.summaryVi
+          ),
+        },
+        {
+          owner_id: userId,
+          session_id: input.sessionId,
+          student_id: input.studentId,
+          subject_id: input.subjectId,
+          section_kind: "writing" as const,
+          title: `${input.title} — Writing`,
+          submission_type: input.submissionType,
+          storage_path: writingFile.storagePath,
+          file_name: writingFile.fileName,
+          mime_type: writingFile.mimeType,
+          file_size_bytes: writingFile.fileSizeBytes,
+          page_numbers: writingFile.pageNumbers,
+          ocr_text: extraction.writing.ocrText || null,
+          ai_analysis: {
+            found: extraction.writing.found,
+            taskPrompt: extraction.writing.taskPrompt,
+            part: extraction.writing.part,
+            taskType: extraction.writing.taskType,
+            grading: writingGrading,
+          },
+          teacher_feedback: writingComment,
+        },
+      ];
+
+      const { error: insertErr } = await supabase
+        .from("submissions")
+        .insert(rowsToInsert);
+
+      if (insertErr) {
+        return {
+          ok: false,
+          error: `Không lưu được 3 phần bài làm: ${insertErr.message}`,
+        };
+      }
+
+      // Remove unsplit original PDF only if every inserted section has its own split PDF
+      if (vocabFile.isSplitFile && grammarFile.isSplitFile && writingFile.isSplitFile) {
+        await supabase.storage.from("tutor-files").remove([input.storagePath]);
+      }
+
+      revalidatePath(`/students/${input.studentId}`);
+      revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+      return { ok: true, createdCount: 3 };
+    } catch (aiErr) {
+      const msg = aiErr instanceof Error ? aiErr.message : "Lỗi gọi Gemini AI.";
+      await supabase.from("submissions").insert({
+        owner_id: userId,
+        session_id: input.sessionId,
+        student_id: input.studentId,
+        subject_id: input.subjectId,
+        section_kind: "original",
+        title: input.title,
+        submission_type: input.submissionType,
+        storage_path: input.storagePath,
+        file_name: input.fileName ?? null,
+        mime_type: input.mimeType,
+        file_size_bytes: input.fileSizeBytes ?? null,
+        teacher_feedback: `Đã lưu tệp gốc nhưng chưa phân tích AI: ${msg}`,
+      });
+
+      revalidatePath(`/students/${input.studentId}`);
+      revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+      return {
+        ok: true,
+        createdCount: 1,
+        aiWarning: `Tệp đã lưu vào buổi học, nhưng AI chưa tách & chấm tự động được: ${msg}`,
+      };
+    }
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi tải lên & phân tích bài làm.",
+    };
+  }
+}
+
+export async function updateSubmissionFeedbackAction(
+  rawInput: unknown
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const parsed = updateSubmissionFeedbackSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Dữ liệu nhận xét không hợp lệ.",
+      };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
+
+    const patch: { teacher_feedback: string | null; ocr_text?: string } = {
+      teacher_feedback: input.teacherFeedback || null,
+    };
+    if (input.ocrText !== undefined) {
+      patch.ocr_text = input.ocrText;
+    }
+
+    const { error } = await supabase
+      .from("submissions")
+      .update(patch)
+      .eq("id", input.submissionId)
+      .eq("student_id", input.studentId)
+      .eq("session_id", input.sessionId)
+      .eq("owner_id", userId);
+
+    if (error) {
+      return { ok: false, error: `Không lưu được nhận xét: ${error.message}` };
+    }
+
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi cập nhật nhận xét.",
+    };
+  }
+}
+
+export async function regradeWritingSubmissionAction(rawInput: unknown): Promise<{
+  ok: boolean;
+  teacherFeedback?: string;
+  error?: string;
+}> {
+  try {
+    const parsed = regradeWritingSubmissionSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "Dữ liệu chấm Writing không hợp lệ.",
+      };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
+
+    const [{ data: student }, { data: existingSub }] = await Promise.all([
+      supabase
+        .from("students")
+        .select("id, student_code, full_name")
+        .eq("id", input.studentId)
+        .eq("owner_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("submissions")
+        .select("id")
+        .eq("id", input.submissionId)
+        .eq("student_id", input.studentId)
+        .eq("session_id", input.sessionId)
+        .eq("owner_id", userId)
+        .maybeSingle(),
+    ]);
+
+    if (!student || !existingSub) {
+      return { ok: false, error: "Không tìm thấy bài Writing hoặc học sinh." };
+    }
+
+    const { grading } = await gradeWritingStrictlyWithRubric({
+      studentCode: student.student_code,
+      studentName: student.full_name,
+      ocrText: input.ocrText,
+      taskPrompt: input.taskPrompt,
+      part: input.part,
+      taskType: input.taskType,
+    });
+
+    const teacherFeedback = buildDefaultWritingComment(grading);
+
+    const { error } = await supabase
+      .from("submissions")
+      .update({
+        section_kind: "writing",
+        ocr_text: input.ocrText,
+        ai_analysis: {
+          found: true,
+          taskPrompt: input.taskPrompt,
+          part: input.part,
+          taskType: input.taskType,
+          grading,
+        },
+        teacher_feedback: teacherFeedback,
+      })
+      .eq("id", existingSub.id)
+      .eq("owner_id", userId);
+
+    if (error) {
+      return { ok: false, error: `Không lưu được kết quả chấm Writing: ${error.message}` };
+    }
+
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    return { ok: true, teacherFeedback };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "Lỗi chấm Writing theo Write.json.",
     };
   }
 }
@@ -667,7 +1089,17 @@ export async function deleteSubmissionAction(input: {
     }
 
     if (sub.storage_path) {
-      await supabase.storage.from("tutor-files").remove([sub.storage_path]);
+      // Only remove storage object when no other split submission row references it
+      const { count } = await supabase
+        .from("submissions")
+        .select("id", { count: "exact", head: true })
+        .eq("owner_id", userId)
+        .eq("storage_path", sub.storage_path)
+        .neq("id", sub.id);
+
+      if ((count ?? 0) === 0) {
+        await supabase.storage.from("tutor-files").remove([sub.storage_path]);
+      }
     }
 
     const { error } = await supabase
@@ -680,6 +1112,7 @@ export async function deleteSubmissionAction(input: {
       return { ok: false, error: `Không xóa được bài làm: ${error.message}` };
     }
 
+    revalidatePath(`/students/${input.studentId}`);
     revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
     return { ok: true };
   } catch (err) {

@@ -12,6 +12,11 @@ import {
   type OcrExtract,
 } from "@/lib/schemas/ai-feedback";
 import type { AeasMetrics, EslMetrics } from "@/lib/schemas/assessment";
+import {
+  grammarSectionAnalysisSchema,
+  vocabSectionAnalysisSchema,
+  writingSectionAnalysisSchema,
+} from "@/lib/schemas/submission-analysis";
 import type {
   NoteRow,
   SessionRow,
@@ -75,14 +80,109 @@ export async function generateUnifiedSessionFeedback({
       ),
     }));
 
-  // 2. Download up to MAX_ATTACHMENTS images or PDFs (strictly skip audio)
-  const ocrCandidates = submissions
+  // 2. Summarize structured 3-part AI analyses & teacher feedback from saved submissions
+  const analyzedSections = submissions
     .filter(
       (sub) =>
-        (sub.submission_type === "image" || sub.submission_type === "pdf") &&
-        Boolean(sub.storage_path) &&
-        (sub.file_size_bytes ?? 0) <= MAX_ATTACHMENT_BYTES
+        Boolean(sub.ai_analysis) ||
+        Boolean(sub.teacher_feedback) ||
+        Boolean(sub.ocr_text)
     )
+    .map((sub) => {
+      const safeTitle = anonymizeStudentText(
+        sub.title,
+        student.full_name,
+        student.student_code
+      );
+      const safeTeacherFeedback = sub.teacher_feedback
+        ? anonymizeStudentText(
+            sub.teacher_feedback,
+            student.full_name,
+            student.student_code
+          )
+        : "";
+      const parts: string[] = [`[${sub.section_kind ?? "file"}] ${safeTitle}`];
+
+      if (sub.section_kind === "vocabulary" && sub.ai_analysis) {
+        const parsed = vocabSectionAnalysisSchema.safeParse(sub.ai_analysis);
+        if (parsed.success && parsed.data.items.length > 0) {
+          parts.push(
+            `Từ vựng (${parsed.data.items.length} từ): ` +
+              parsed.data.items
+                .map((i) => `${i.word} (${i.meaningVi})`)
+                .join("; ")
+          );
+        }
+      } else if (sub.section_kind === "grammar" && sub.ai_analysis) {
+        const parsed = grammarSectionAnalysisSchema.safeParse(sub.ai_analysis);
+        if (parsed.success && parsed.data.items.length > 0) {
+          parts.push(
+            `Ngữ pháp/Lỗi gạch chân (${parsed.data.items.length} mục): ` +
+              parsed.data.items
+                .map((i) => `${i.phrase} (${i.meaningVi})`)
+                .join("; ")
+          );
+        }
+      } else if (sub.section_kind === "writing") {
+        if (sub.ocr_text) {
+          parts.push(
+            `Bài viết Writing OCR:\n${anonymizeStudentText(
+              sub.ocr_text,
+              student.full_name,
+              student.student_code
+            )}`
+          );
+        }
+        if (sub.ai_analysis) {
+          const parsed = writingSectionAnalysisSchema.safeParse(sub.ai_analysis);
+          if (parsed.success && parsed.data.grading) {
+            const g = parsed.data.grading;
+            const scores = g.criteria
+              .map((c) => `${c.id}=${c.score ?? "N/A"}/5 (${c.reason_vi})`)
+              .join("; ");
+            const weaknesses = g.criteria
+              .flatMap((c) => c.weaknesses)
+              .slice(0, 8)
+              .map(
+                (w) =>
+                  `"${w.quote}" [${w.issue_type}] -> "${w.suggested_fix_en}"`
+              )
+              .join("; ");
+            parts.push(
+              `Kết quả chấm Write.json: Tổng ${g.total_score ?? "N/A"}/20 (${g.indicative_level}), ${g.word_count} từ. Điểm từng tiêu chí: ${scores}` +
+                (weaknesses ? `. Lỗi trích dẫn: ${weaknesses}` : "")
+            );
+          }
+        }
+      }
+
+      if (safeTeacherFeedback) {
+        parts.push(`Nhận xét của phần này: ${safeTeacherFeedback}`);
+      }
+
+      return parts.join("\n");
+    });
+
+  // 3. Download up to MAX_ATTACHMENTS unanalyzed images or PDFs (deduplicated by storage_path, strictly skip audio)
+  const seenStoragePaths = new Set<string>();
+  const ocrCandidates = submissions
+    .filter((sub) => {
+      if (sub.submission_type !== "image" && sub.submission_type !== "pdf") {
+        return false;
+      }
+      if (!sub.storage_path || (sub.file_size_bytes ?? 0) > MAX_ATTACHMENT_BYTES) {
+        return false;
+      }
+      // Skip binary re-upload if this section already has structured AI analysis/OCR saved
+      if (sub.ai_analysis && (sub.section_kind === "vocabulary" || sub.section_kind === "grammar" || sub.section_kind === "writing")) {
+        return false;
+      }
+      if (seenStoragePaths.has(sub.storage_path)) {
+        return false;
+      }
+      seenStoragePaths.add(sub.storage_path);
+      return true;
+    })
     .slice(0, MAX_ATTACHMENTS);
 
   const downloadedFiles = await Promise.all(
@@ -119,21 +219,26 @@ export async function generateUnifiedSessionFeedback({
       ? anonymizedNotes.map((n) => `${n.label}:\n${n.text}`).join("\n\n")
       : "(Chưa có ghi chú text nào trong buổi này)",
     "",
+    "=== KẾT QUẢ PHÂN TÍCH & CHẤM BÀI ĐÃ LƯU (TỪ VỰNG · NGỮ PHÁP · WRITING) ===",
+    analyzedSections.length > 0
+      ? analyzedSections.join("\n\n")
+      : "(Chưa có phần bài làm nào đã phân tích/nhận xét)",
+    "",
     "=== BÀI LÀM DẠNG TEXT ===",
     textSubmissions.length > 0
       ? textSubmissions.map((t) => `- ${t.label}:\n${t.text}`).join("\n\n")
       : "(Không có bài làm dạng text)",
     "",
-    `=== TỆP ĐÍNH KÈM CẦN OCR (${fileParts.length} ảnh/PDF) ===`,
+    `=== TỆP ĐÍNH KÈM CẦN OCR THÊM (${fileParts.length} ảnh/PDF) ===`,
     fileParts.length > 0
       ? fileParts.map((f, idx) => `- Tệp #${idx + 1}: ${f.title} (${f.mediaType})`).join("\n")
-      : "(Không có ảnh/PDF đính kèm)",
+      : "(Không có ảnh/PDF chưa phân tích)",
   ].join("\n");
 
   const instructions = [
     "Bạn là trợ lý chuyên môn ESL & AEAS cho một giáo viên dạy 1-1.",
-    "Trong mỗi buổi học, giáo viên dạy gộp chung ESL và AEAS trên một ghi chú chung duy nhất.",
-    "Nhiệm vụ: đọc ghi chú chung, bài làm text, và OCR ảnh viết tay/PDF đính kèm để điền trọn bộ JSON đánh giá chung cho cả buổi học.",
+    "Trong mỗi buổi học, giáo viên dạy gộp chung ESL và AEAS trên một ghi chú chung duy nhất và có kết quả chấm từng phần bài làm (Từ vựng, Ngữ pháp, Writing) kèm nhận xét.",
+    "Nhiệm vụ: ĐỌC KỸ cả ghi chú chung của buổi học LẪN toàn bộ kết quả chấm bài / nhận xét của từng phần (Từ vựng, Ngữ pháp, Writing), bài làm text và ảnh/PDF đính kèm (nếu có) để điền trọn bộ JSON đánh giá chung cho cả buổi học.",
     "QUY TẮC BẮT BUỘC:",
     "1. Ngôn ngữ giải thích/tóm tắt bằng tiếng Việt rõ ràng; giữ nguyên tiếng Anh cho thuật ngữ chuyên môn, từ vựng, cấu trúc ngữ pháp, câu ví dụ và trích dẫn gốc từ bài viết của học sinh.",
     `2. Tuyệt đối chỉ gọi học sinh bằng mã ${student.student_code}, không suy đoán hay dùng tên thật.`,

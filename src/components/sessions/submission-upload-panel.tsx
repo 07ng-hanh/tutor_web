@@ -2,14 +2,16 @@
 
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { FileText, Upload } from "lucide-react";
+import { FileText, Sparkles, Upload } from "lucide-react";
 import {
+  createAndAnalyzeSubmissionAction,
   createSubmissionAction,
   requestSubmissionUploadUrlAction,
 } from "@/app/actions/sessions";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -44,16 +46,19 @@ export function SubmissionUploadPanel({
   const [subjectId, setSubjectId] = useState<string>("");
   const [fileTitle, setFileTitle] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [autoSplitAndAnalyze, setAutoSplitAndAnalyze] = useState(true);
 
   const [textTitle, setTextTitle] = useState("");
   const [textContent, setTextContent] = useState("");
 
   const [error, setError] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   function handleFileUpload(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setWarning(null);
     setSuccessMsg(null);
 
     if (!selectedFile) {
@@ -104,16 +109,19 @@ export function SubmissionUploadPanel({
         return;
       }
 
-      const saved = await createSubmissionAction({
+      const subType = inferSubmissionType(selectedFile.type);
+      const saved = await createAndAnalyzeSubmissionAction({
         sessionId,
         studentId,
         subjectId: subjectId || null,
         title,
-        submissionType: inferSubmissionType(selectedFile.type),
+        submissionType: subType,
         storagePath: signed.path,
         fileName: selectedFile.name,
         mimeType: selectedFile.type,
         fileSizeBytes: selectedFile.size,
+        autoSplitAndAnalyze:
+          autoSplitAndAnalyze && (subType === "pdf" || subType === "image"),
       });
 
       if (!saved.ok) {
@@ -126,7 +134,15 @@ export function SubmissionUploadPanel({
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
-      setSuccessMsg("Đã tải bài làm lên kho lưu trữ riêng tư.");
+      if (saved.aiWarning) {
+        setWarning(saved.aiWarning);
+      } else if ((saved.createdCount ?? 0) === 3) {
+        setSuccessMsg(
+          "Đã tách bài làm thành 3 phần (Từ vựng, Ngữ pháp, Writing) và chấm bài AI!"
+        );
+      } else {
+        setSuccessMsg("Đã tải bài làm lên kho lưu trữ riêng tư.");
+      }
       router.refresh();
     });
   }
@@ -226,13 +242,27 @@ export function SubmissionUploadPanel({
                 />
               </div>
 
+              <label className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border bg-accent/35 px-3 py-2 text-xs">
+                <Checkbox
+                  checked={autoSplitAndAnalyze}
+                  onCheckedChange={(v) => setAutoSplitAndAnalyze(Boolean(v))}
+                />
+                <span className="flex items-center gap-1.5 text-foreground">
+                  <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+                  Tự động AI tách 3 phần (Từ vựng · Ngữ pháp · Writing) &amp; chấm
+                  Writing theo <code>Write.json</code>
+                </span>
+              </label>
+
               <Button
                 type="submit"
                 disabled={isPending || !selectedFile}
                 className="min-h-11 w-full cursor-pointer sm:w-fit"
               >
                 <Upload data-icon="inline-start" aria-hidden="true" />
-                {isPending ? "Đang tải tệp lên…" : "Tải tệp lên Storage riêng"}
+                {isPending
+                  ? "Đang tải lên & tách 3 phần AI…"
+                  : "Tải lên & phân tích AI"}
               </Button>
             </form>
           </TabsContent>
@@ -277,6 +307,12 @@ export function SubmissionUploadPanel({
           <Alert variant="destructive">
             <AlertTitle>Chưa lưu được bài làm</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        {warning ? (
+          <Alert>
+            <AlertDescription>{warning}</AlertDescription>
           </Alert>
         ) : null}
 

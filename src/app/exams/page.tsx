@@ -7,37 +7,31 @@ import { requireOwner } from "@/lib/supabase/auth";
 
 async function ExamBankContent() {
   const { supabase, userId, email } = await requireOwner();
-  const { exams, usages, students, subjects, sessions } =
-    await fetchExamBankData(supabase, userId);
+  const { exams, primaryStudentId } = await fetchExamBankData(supabase, userId);
 
   return (
     <AppShell
       ownerEmail={email}
       activeNav="exams"
-      primaryStudentId={students[0]?.id}
+      primaryStudentId={primaryStudentId}
     >
       <div className="flex flex-col gap-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1">
             <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-              Kho đề thi nội bộ
+              Kho đề thi (R · L · S · W)
             </h1>
             <p className="text-sm text-muted-foreground">
-              Lưu đề PDF/ảnh/audio bản quyền dùng nội bộ, AI đề xuất nhãn từ
-              PDF/ảnh, lọc nhanh và theo dõi đề đã giao cho từng học sinh.
+              Tải PDF đề thi lên để AI tự động tách thành các file PDF riêng cho
+              từng kỹ năng Reading (R), Listening (L), Speaking (S), Writing (W)
+              và lọc theo độ khó CEFR.
             </p>
           </div>
 
           <ExamUploadDialog />
         </div>
 
-        <ExamBankTable
-          exams={exams}
-          usages={usages}
-          students={students}
-          subjects={subjects}
-          sessions={sessions}
-        />
+        <ExamBankTable exams={exams} />
       </div>
     </AppShell>
   );

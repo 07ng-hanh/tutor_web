@@ -1,0 +1,220 @@
+{
+  "meta": {
+    "exam": "Cambridge English: B1 Preliminary (PET) - bản cập nhật 2020",
+    "level": "B1 Prelim",
+    "skill": "Read",
+    "file_version": "1.0.0",
+    "rubric_language": "Mô tả tiêu chí bằng tiếng Việt; thuật ngữ chuyên môn, dẫn chứng văn bản giữ nguyên tiếng Anh.",
+    "source_note": "Bám theo cấu trúc Cambridge B1 Preliminary Reading (từ 2020): 45 phút, 6 phần, 32 câu hỏi, mỗi câu đúng 1 điểm (tổng 32 điểm thô)."
+  },
+
+  "exam_format": {
+    "paper": "Reading (45 phút, 6 phần, 32 câu hỏi)",
+    "total_questions": 32,
+    "parts": [
+      {
+        "part": 1,
+        "task_type": "3_option_multiple_choice_short_texts",
+        "questions": 5,
+        "marks_per_question": 1,
+        "focus_vi": "Đọc hiểu thông điệp chính của 5 văn bản ngắn thực tế (biển báo, tin nhắn, thông báo, email ngắn)."
+      },
+      {
+        "part": 2,
+        "task_type": "matching",
+        "questions": 5,
+        "marks_per_question": 1,
+        "focus_vi": "Nối 5 mô tả yêu cầu của người đọc với 8 đoạn mô tả ngắn (chọn đúng đoạn đáp ứng ĐỦ mọi điều kiện của từng người)."
+      },
+      {
+        "part": 3,
+        "task_type": "4_option_multiple_choice_long_text",
+        "questions": 5,
+        "marks_per_question": 1,
+        "focus_vi": "Đọc bài dài (báo/truyện/bài viết) để hiểu chi tiết, ý chính, thái độ và quan điểm tác giả."
+      },
+      {
+        "part": 4,
+        "task_type": "gapped_text_sentences",
+        "questions": 5,
+        "marks_per_question": 1,
+        "focus_vi": "Điền 5 câu bị lược vào chỗ trống trong bài (chọn từ 8 câu A-H), kiểm tra mạch văn, từ nối và tham chiếu."
+      },
+      {
+        "part": 5,
+        "task_type": "4_option_multiple_choice_cloze",
+        "questions": 6,
+        "marks_per_question": 1,
+        "focus_vi": "Chọn 1 trong 4 đáp án (A/B/C/D) điền vào 6 chỗ trống, chủ yếu kiểm tra từ vựng (collocation, nghĩa theo ngữ cảnh) và một số điểm ngữ pháp."
+      },
+      {
+        "part": 6,
+        "task_type": "open_cloze",
+        "questions": 6,
+        "marks_per_question": 1,
+        "focus_vi": "Tự điền ĐÚNG 1 TỪ vào mỗi chỗ trống (6 câu), chủ yếu kiểm tra ngữ pháp và từ chức năng (giới từ, đại từ quan hệ, trợ động từ, liên từ)."
+      }
+    ]
+  },
+
+  "input_contract": {
+    "description_vi": "Dữ liệu gửi cho AI khi chấm và chẩn đoán bài Reading của học sinh.",
+    "required_fields": {
+      "scope": "full_paper | part_1..part_6",
+      "student_answers": "Danh sách câu trả lời của học sinh theo số câu hoặc từng Part.",
+      "answer_key": "Đáp án chuẩn theo từng câu."
+    },
+    "optional_fields": {
+      "passage_and_questions": "Nội dung bài đọc và câu hỏi để AI giải thích vì sao sai và bẫy nhiễu (distractor).",
+      "student_code": "Mã học sinh, thay cho tên thật.",
+      "time_spent_minutes": "Thời gian làm bài thực tế."
+    }
+  },
+
+  "ai_instructions": {
+    "role": "Bạn là chuyên gia chấm và phân tích bài thi Cambridge B1 Preliminary Reading, chấm STRICT theo đúng quy tắc trong file này.",
+    "strict_rules": [
+      "1. Chấm chính xác 1 điểm cho mỗi câu khớp answer_key, 0 điểm cho câu sai hoặc bỏ trống. Cấm chấm điểm lẻ.",
+      "2. Riêng Part 6 (Open Cloze): CHỈ chấp nhận đúng 1 từ duy nhất (single word), đúng chính tả tiếng Anh (không phân biệt hoa/thường trừ khi answer_key yêu cầu). Nếu học sinh điền 2 từ trở lên hoặc sai chính tả -> 0 điểm.",
+      "3. Nếu thiếu answer_key: BẮT BUỘC đặt score = null và flag 'not_assessable_missing_answer_key', không tự đoán đáp án để chấm điểm.",
+      "4. Khi phân tích nguyên nhân sai (error_diagnosis), CHỈ kết luận bẫy nhiễu hoặc trích dẫn văn bản nếu có passage_and_questions trong đầu vào.",
+      "5. Đánh giá 4 nhóm tiêu chí chẩn đoán bên dưới (mức 0-5) chỉ dựa trên kết quả từng Part và ghi chú bài làm thực tế.",
+      "6. Chỉ dùng student_code, không nhắc tên thật học sinh.",
+      "7. Đầu ra CHỈ là một JSON đúng output_contract, không có văn bản ngoài JSON."
+    ],
+    "output_language": {
+      "explanations": "Tiếng Việt",
+      "quotes_and_answers": "Tiếng Anh (nguyên văn đáp án và dẫn chứng trong bài)"
+    }
+  },
+
+  "scoring": {
+    "raw_score_total": 32,
+    "marks_per_question": 1,
+    "indicative_level_from_raw_score_32": [
+      { "raw_score": "29-32", "indicative": "Xuất sắc (tiệm cận B2 - Grade A)" },
+      { "raw_score": "23-28", "indicative": "Đạt B1 vững (Pass with Merit / Pass)" },
+      { "raw_score": "18-22", "indicative": "Sát ngưỡng đạt B1, cần củng cố phần yếu" },
+      { "raw_score": "0-17", "indicative": "Dưới ngưỡng B1 (khoảng A2 hoặc thấp hơn)" }
+    ],
+    "note": "Quy đổi điểm thô sang Cambridge Scale thay đổi nhẹ theo từng đợt thi; bảng trên dùng để theo dõi luyện tập."
+  },
+
+  "criteria": [
+    {
+      "id": "gist_and_matching_accuracy",
+      "name_en": "Gist & Multi-condition Matching (Parts 1–2)",
+      "name_vi": "Đọc ý chính văn bản ngắn & đối chiếu nhiều điều kiện",
+      "max_score": 5,
+      "what_it_measures_vi": "Khả năng nắm thông điệp chính của biển báo/tin nhắn (Part 1) và kiểm tra ĐỦ mọi điều kiện khi nối thông tin (Part 2).",
+      "checklist": [
+        "Part 1: Có phân biệt được mục đích (cấm đoán, khuyên, yêu cầu, đổi lịch) thay vì chỉ bắt từ khóa trùng không.",
+        "Part 2: Có kiểm tra đủ 3-4 tiêu chí của từng người không, hay bị sập bẫy khi văn bản chỉ khớp 1-2 tiêu chí rồi chọn vội."
+      ],
+      "band_descriptors": {
+        "5": "Đạt 9-10/10 câu Part 1-2; đối chiếu điều kiện chính xác, không mắc bẫy từ khóa trùng.",
+        "4": "Đạt 8/10 câu.",
+        "3": "Đạt 6-7/10 câu; hiểu ý chính nhưng thỉnh thoảng sót 1 điều kiện phụ ở Part 2.",
+        "2": "Đạt 4-5/10 câu.",
+        "1": "Đạt 0-3/10 câu; thường chọn theo từ giống nhau bề mặt."
+      }
+    },
+    {
+      "id": "detail_inference_and_attitude",
+      "name_en": "Detail, Inference & Writer's Attitude (Part 3)",
+      "name_vi": "Đọc hiểu chi tiết, suy luận và thái độ tác giả",
+      "max_score": 5,
+      "what_it_measures_vi": "Khả năng tìm thông tin chi tiết, hiểu câu hỏi diễn đạt lại (paraphrase) và nhận biết thái độ/mục đích của người viết.",
+      "checklist": [
+        "Có xác định đúng đoạn chứa thông tin trong bài dài không.",
+        "Có hiểu các cách nói tương đương (paraphrase) giữa bài đọc và đáp án A/B/C/D không.",
+        "Câu hỏi thái độ/ý kiến (thường là câu cuối Part 3) có phân biệt được ý của tác giả với chi tiết phụ không."
+      ],
+      "band_descriptors": {
+        "5": "Đạt 5/5 câu Part 3; hiểu tốt chi tiết, paraphrase và thái độ tác giả.",
+        "4": "Đạt 4/5 câu.",
+        "3": "Đạt 3/5 câu; nắm được chi tiết trực tiếp nhưng còn nhầm ở câu suy luận/thái độ.",
+        "2": "Đạt 2/5 câu.",
+        "1": "Đạt 0-1/5 câu."
+      }
+    },
+    {
+      "id": "cohesion_and_text_structure",
+      "name_en": "Cohesion & Discourse Linking (Part 4)",
+      "name_vi": "Nhận diện mạch văn và liên kết câu",
+      "max_score": 5,
+      "what_it_measures_vi": "Khả năng nối câu bị lược dựa vào mạch ý trước-sau, đại từ thay thế (he, it, they, this, there) và từ nối (however, although, because, so).",
+      "checklist": [
+        "Kiểm tra câu đứng ngay trước và ngay sau chỗ trống có khớp đại từ/thời gian/chủ ngữ không.",
+        "Có bị chọn nhầm câu cùng chủ đề nhưng đứt mạch logic không."
+      ],
+      "band_descriptors": {
+        "5": "Đạt 5/5 câu Part 4; nhận diện chính xác đại từ tham chiếu và mạch liên kết.",
+        "4": "Đạt 4/5 câu.",
+        "3": "Đạt 3/5 câu; nối được các chỗ trống rõ ràng nhưng dễ nhầm khi phải theo dõi mạch 2 câu liền nhau.",
+        "2": "Đạt 2/5 câu.",
+        "1": "Đạt 0-1/5 câu."
+      }
+    },
+    {
+      "id": "lexis_and_grammar_in_context",
+      "name_en": "Vocabulary & Grammar in Context (Parts 5–6)",
+      "name_vi": "Từ vựng và ngữ pháp trong ngữ cảnh",
+      "max_score": 5,
+      "what_it_measures_vi": "Vốn từ theo ngữ cảnh, collocation (Part 5) và từ chức năng, cấu trúc ngữ pháp, chính tả chính xác 1 từ (Part 6).",
+      "checklist": [
+        "Part 5: Có phân biệt được nghĩa và kết hợp từ (collocation, phrasal verb, fixed phrase) giữa 4 từ gần nghĩa không.",
+        "Part 6: Có xác định đúng loại từ cần điền (giới từ, đại từ quan hệ, mạo từ, trợ động từ, so sánh, liên từ) và viết đúng 1 từ chuẩn chính tả không."
+      ],
+      "common_problems_vi": [
+        "Part 6 điền thừa từ (2 từ) hoặc chia sai dạng từ/thì.",
+        "Part 5 nhầm các từ gần nghĩa (e.g. say/tell/speak/talk, make/do, borrow/lend).",
+        "Sai chính tả từ đơn giản ở Part 6 làm mất điểm."
+      ],
+      "band_descriptors": {
+        "5": "Đạt 11-12/12 câu Part 5-6; nắm chắc collocation và cấu trúc câu.",
+        "4": "Đạt 9-10/12 câu.",
+        "3": "Đạt 7-8/12 câu; xử lý tốt ngữ pháp cơ bản nhưng còn sai collocation hoặc từ chức năng.",
+        "2": "Đạt 5-6/12 câu.",
+        "1": "Đạt 0-4/12 câu."
+      }
+    }
+  ],
+
+  "output_contract": {
+    "format": "JSON duy nhất, không kèm văn bản khác.",
+    "fields": {
+      "skill": "Read",
+      "level": "B1 Prelim",
+      "scope": "full_paper | part_1..part_6",
+      "flags": ["not_assessable_missing_answer_key", "part6_multiple_words_or_spelling_error", "time_overrun"],
+      "part_scores": [
+        {
+          "part": "integer 1-6",
+          "correct": "integer | null",
+          "total": "integer",
+          "wrong_questions": [
+            {
+              "question_number": "integer",
+              "student_answer": "string",
+              "correct_answer": "string",
+              "error_type": "distractor_trap | missed_condition | paraphrase_misunderstood | cohesion_break | collocation_or_lexis | grammar_or_spelling | blank",
+              "explanation_vi": "string"
+            }
+          ]
+        }
+      ],
+      "criteria": [
+        {
+          "id": "gist_and_matching_accuracy | detail_inference_and_attitude | cohesion_and_text_structure | lexis_and_grammar_in_context",
+          "score": "integer 1-5 | null",
+          "reason_vi": "string"
+        }
+      ],
+      "raw_score": "integer 0-32 | null",
+      "max_possible_score": "integer",
+      "indicative_level": "string",
+      "top_3_priorities_vi": ["string", "string", "string"]
+    }
+  }
+}

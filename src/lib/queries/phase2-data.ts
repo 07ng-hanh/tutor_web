@@ -3,7 +3,6 @@ import { getTodayIsoDateVN, shiftIsoDate } from "@/lib/date-utils";
 import type { UpcomingSessionItem } from "@/lib/queries/tutor-data";
 import type {
   ExamRow,
-  ExamUsageRow,
   SessionRow,
   SessionSubjectRow,
   StudentRow,
@@ -17,18 +16,9 @@ export async function fetchExamBankData(
   userId: string
 ): Promise<{
   exams: ExamRow[];
-  usages: ExamUsageRow[];
-  students: StudentRow[];
-  subjects: SubjectRow[];
-  sessions: SessionRow[];
+  primaryStudentId: string | undefined;
 }> {
-  const [
-    { data: exams },
-    { data: usages },
-    { data: students },
-    { data: subjects },
-    { data: sessions },
-  ] = await Promise.all([
+  const [{ data: exams }, { data: students }] = await Promise.all([
     supabase
       .from("exams")
       .select(
@@ -37,35 +27,16 @@ export async function fetchExamBankData(
       .eq("owner_id", userId)
       .order("created_at", { ascending: false }),
     supabase
-      .from("exam_usages")
-      .select("*")
-      .eq("owner_id", userId)
-      .order("assigned_date", { ascending: false }),
-    supabase
       .from("students")
-      .select("*")
+      .select("id")
       .eq("owner_id", userId)
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("subjects")
-      .select("*")
-      .eq("owner_id", userId)
-      .order("created_at", { ascending: true }),
-    supabase
-      .from("sessions")
-      .select("*")
-      .eq("owner_id", userId)
-      .order("session_date", { ascending: false })
-      .order("session_number", { ascending: false })
-      .limit(40),
+      .order("created_at", { ascending: true })
+      .limit(1),
   ]);
 
   return {
     exams: (exams ?? []) as ExamRow[],
-    usages: (usages ?? []) as ExamUsageRow[],
-    students: (students ?? []) as StudentRow[],
-    subjects: (subjects ?? []) as SubjectRow[],
-    sessions: (sessions ?? []) as SessionRow[],
+    primaryStudentId: (students?.[0]?.id as string | undefined) ?? undefined,
   };
 }
 

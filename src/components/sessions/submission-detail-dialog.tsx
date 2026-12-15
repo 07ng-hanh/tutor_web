@@ -1,0 +1,489 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Check,
+  ClipboardCopy,
+  ExternalLink,
+  Save,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
+import {
+  deleteSubmissionAction,
+  getSubmissionSignedUrlAction,
+  regradeWritingSubmissionAction,
+  updateSubmissionFeedbackAction,
+} from "@/app/actions/sessions";
+import { WritingGradingView } from "@/components/sessions/writing-grading-view";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  formatSemicolonPairs,
+  grammarSectionAnalysisSchema,
+  vocabSectionAnalysisSchema,
+  writingSectionAnalysisSchema,
+} from "@/lib/schemas/submission-analysis";
+import type { SubmissionRow } from "@/lib/types/database";
+
+export function SubmissionDetailDialog({
+  submission,
+  studentId,
+  sessionId,
+  open,
+  onOpenChange,
+}: {
+  submission: SubmissionRow;
+  studentId: string;
+  sessionId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [copied, setCopied] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const [teacherFeedback, setTeacherFeedback] = useState(
+    submission.teacher_feedback ?? ""
+  );
+
+  const parsedVocab =
+    submission.section_kind === "vocabulary" && submission.ai_analysis
+      ? vocabSectionAnalysisSchema.safeParse(submission.ai_analysis)
+      : null;
+
+  const parsedGrammar =
+    submission.section_kind === "grammar" && submission.ai_analysis
+      ? grammarSectionAnalysisSchema.safeParse(submission.ai_analysis)
+      : null;
+
+  const parsedWriting =
+    submission.section_kind === "writing" && submission.ai_analysis
+      ? writingSectionAnalysisSchema.safeParse(submission.ai_analysis)
+      : null;
+
+  const [ocrText, setOcrText] = useState(
+    submission.ocr_text ?? submission.text_content ?? ""
+  );
+  const [taskPrompt, setTaskPrompt] = useState(
+    parsedWriting?.success ? parsedWriting.data.taskPrompt : ""
+  );
+  const [part, setPart] = useState<number>(
+    parsedWriting?.success ? parsedWriting.data.part : 1
+  );
+  const [taskType, setTaskType] = useState<"email" | "article" | "story">(
+    parsedWriting?.success ? parsedWriting.data.taskType : "email"
+  );
+
+  const pairString =
+    parsedVocab?.success
+      ? formatSemicolonPairs(
+          parsedVocab.data.items.map((i) => ({
+            term: i.word,
+            meaning: i.meaningVi,
+          }))
+        )
+      : parsedGrammar?.success
+        ? formatSemicolonPairs(
+            parsedGrammar.data.items.map((i) => ({
+              term: i.phrase,
+              meaning: i.meaningVi,
+            }))
+          )
+        : "";
+
+  async function handleCopyList() {
+    if (!pairString) return;
+    await navigator.clipboard.writeText(pairString);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  function handleOpenFile() {
+    setError(null);
+    startTransition(async () => {
+      const res = await getSubmissionSignedUrlAction(submission.id);
+      if (!res.ok || !res.url) {
+        setError(res.error ?? "Không mở được tệp bài làm.");
+        return;
+      }
+      window.open(res.url, "_blank", "noopener,noreferrer");
+    });
+  }
+
+  function handleSaveFeedback(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    startTransition(async () => {
+      const res = await updateSubmissionFeedbackAction({
+        submissionId: submission.id,
+        studentId,
+        sessionId,
+        teacherFeedback,
+        ocrText: submission.section_kind === "writing" ? ocrText : undefined,
+      });
+      if (!res.ok) {
+        setError(res.error ?? "Không lưu được nhận xét.");
+        return;
+      }
+      setNotice("Đã lưu nhận xét (và text OCR) cho phần bài làm này.");
+      router.refresh();
+    });
+  }
+
+  function handleRegradeWriting() {
+    setError(null);
+    setNotice(null);
+    startTransition(async () => {
+      const res = await regradeWritingSubmissionAction({
+        submissionId: submission.id,
+        studentId,
+        sessionId,
+        ocrText,
+        taskPrompt,
+        part,
+        taskType,
+      });
+      if (!res.ok) {
+        setError(res.error ?? "Không chấm lại được Writing.");
+        return;
+      }
+      if (res.teacherFeedback) {
+        setTeacherFeedback(res.teacherFeedback);
+      }
+      setNotice("Đã chấm lại bài Writing STRICT theo chuẩn B1 Prelim Write.json.");
+      router.refresh();
+    });
+  }
+
+  function handleDelete() {
+    if (!confirmDelete) {
+      setConfirmDelete(true);
+      return;
+    }
+    setError(null);
+    startTransition(async () => {
+      const res = await deleteSubmissionAction({
+        submissionId: submission.id,
+        studentId,
+        sessionId,
+      });
+      if (!res.ok) {
+        setError(res.error ?? "Không xóa được phần bài làm.");
+        return;
+      }
+      onOpenChange(false);
+      router.refresh();
+    });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-3xl">
+        <DialogHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+            <DialogTitle className="text-base">{submission.title}</DialogTitle>
+            {submission.storage_path ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isPending}
+                onClick={handleOpenFile}
+                className="min-h-9 cursor-pointer text-xs"
+              >
+                <ExternalLink data-icon="inline-start" aria-hidden="true" />
+                Mở file trong tab mới
+              </Button>
+            ) : null}
+          </div>
+          <DialogDescription>
+            Xem kết quả tách / chấm bài AI, sửa nhận xét hoặc chỉnh sửa text OCR
+            rồi chấm lại.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-4">
+          {parsedVocab?.success ? (
+            <div className="flex flex-col gap-3">
+              <div className="rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Từ gốc tiếng Anh</TableHead>
+                      <TableHead>Nghĩa tiếng Việt</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {parsedVocab.data.items.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={2} className="text-center text-xs text-muted-foreground">
+                          Chưa trích xuất được từ vựng nào.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      parsedVocab.data.items.map((item, idx) => (
+                        <TableRow key={idx}>
+                          <TableCell className="font-medium text-xs" translate="no">
+                            {item.word}
+                          </TableCell>
+                          <TableCell className="whitespace-normal text-xs">
+                            {item.meaningVi}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {pairString ? (
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-xs">
+                      Danh sách copy (Word1,Definition1;Word2,Definition2…)
+                    </Label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCopyList}
+                      className="min-h-8 cursor-pointer text-xs"
+                    >
+                      {copied ? (
+                        <>
+                          <Check data-icon="inline-start" aria-hidden="true" />
+                          Đã copy
+                        </>
+                      ) : (
+                        <>
+                          <ClipboardCopy data-icon="inline-start" aria-hidden="true" />
+                          Copy
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  <Textarea rows={3} readOnly value={pairString} className="text-xs font-mono" />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {parsedGrammar?.success ? (
+            <div className="flex flex-col gap-3">
+              <div className="rounded-lg border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Từ / Phrase gốc tiếng Anh</TableHead>
+                      <TableHead>Nghĩa tiếng Việt</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {parsedGrammar.data.items.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={2} className="text-center text-xs text-muted-foreground">
+                          Chưa trích xuất được điểm ngữ pháp hoặc lỗi gạch chân nào.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      parsedGrammar.data.items.map((item, idx) => (
+                        <TableRow key={idx}>
+                          <TableCell className="font-medium text-xs" translate="no">
+                            {item.phrase}
+                          </TableCell>
+                          <TableCell className="whitespace-normal text-xs">
+                            {item.meaningVi}
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+
+              {pairString ? (
+                <div className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label className="text-xs">
+                      Danh sách copy (Word/Phrase1,Definition1;…)
+                    </Label>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleCopyList}
+                      className="min-h-8 cursor-pointer text-xs"
+                    >
+                      {copied ? (
+                        <>
+                          <Check data-icon="inline-start" aria-hidden="true" />
+                          Đã copy
+                        </>
+                      ) : (
+                        <>
+                          <ClipboardCopy data-icon="inline-start" aria-hidden="true" />
+                          Copy
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  <Textarea rows={3} readOnly value={pairString} className="text-xs font-mono" />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {submission.section_kind === "writing" ? (
+            <div className="flex flex-col gap-3">
+              <div className="grid gap-2 sm:grid-cols-4">
+                <div className="flex flex-col gap-1 sm:col-span-2">
+                  <Label htmlFor={`prompt-${submission.id}`} className="text-xs">
+                    Đề bài Writing (nếu có)
+                  </Label>
+                  <Input
+                    id={`prompt-${submission.id}`}
+                    value={taskPrompt}
+                    onChange={(e) => setTaskPrompt(e.target.value)}
+                    placeholder="Dán đề bài / notes email / tiêu đề story…"
+                    className="h-9 text-xs"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor={`part-${submission.id}`} className="text-xs">
+                    Part
+                  </Label>
+                  <select
+                    id={`part-${submission.id}`}
+                    value={part}
+                    onChange={(e) => setPart(Number(e.target.value) || 1)}
+                    className="h-9 rounded-lg border border-input bg-card px-2 text-xs text-foreground"
+                  >
+                    <option value={1}>Part 1 (Email)</option>
+                    <option value={2}>Part 2 (Article/Story)</option>
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor={`tasktype-${submission.id}`} className="text-xs">
+                    Thể loại
+                  </Label>
+                  <select
+                    id={`tasktype-${submission.id}`}
+                    value={taskType}
+                    onChange={(e) =>
+                      setTaskType(e.target.value as "email" | "article" | "story")
+                    }
+                    className="h-9 rounded-lg border border-input bg-card px-2 text-xs text-foreground"
+                  >
+                    <option value="email">email</option>
+                    <option value="article">article</option>
+                    <option value="story">story</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Label htmlFor={`ocr-${submission.id}`} className="text-xs">
+                    Văn bản OCR (có thể sửa/ghi đè trực tiếp trước khi chấm lại)
+                  </Label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isPending || ocrText.trim().length < 5}
+                    onClick={handleRegradeWriting}
+                    className="min-h-8 cursor-pointer text-xs"
+                  >
+                    <Sparkles data-icon="inline-start" aria-hidden="true" />
+                    Chấm lại theo B1 Write.json
+                  </Button>
+                </div>
+                <Textarea
+                  id={`ocr-${submission.id}`}
+                  rows={5}
+                  value={ocrText}
+                  onChange={(e) => setOcrText(e.target.value)}
+                  placeholder="Chỉnh sửa hoặc dán nguyên văn bài viết của học sinh…"
+                  className="text-xs leading-relaxed"
+                />
+              </div>
+
+              {parsedWriting?.success && parsedWriting.data.grading ? (
+                <WritingGradingView grading={parsedWriting.data.grading} />
+              ) : null}
+            </div>
+          ) : null}
+
+          <form onSubmit={handleSaveFeedback} className="flex flex-col gap-2 border-t pt-3">
+            <Label htmlFor={`fb-${submission.id}`} className="text-xs font-semibold">
+              Nhận xét cho phần này (AI tổng hợp · Giáo viên có thể sửa)
+            </Label>
+            <Textarea
+              id={`fb-${submission.id}`}
+              rows={3}
+              value={teacherFeedback}
+              onChange={(e) => setTeacherFeedback(e.target.value)}
+              placeholder="Nhập hoặc chỉnh sửa nhận xét cho phần bài làm này…"
+              className="text-sm"
+            />
+            {error ? (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            ) : null}
+            {notice ? (
+              <Alert>
+                <AlertDescription>{notice}</AlertDescription>
+              </Alert>
+            ) : null}
+            <DialogFooter className="flex flex-wrap items-center justify-between gap-2 pt-1 sm:justify-between">
+              <Button
+                type="button"
+                variant={confirmDelete ? "destructive" : "ghost"}
+                size="sm"
+                disabled={isPending}
+                onClick={handleDelete}
+                className="min-h-9 cursor-pointer text-xs text-destructive"
+              >
+                <Trash2 data-icon="inline-start" aria-hidden="true" />
+                {confirmDelete ? "Bấm lần nữa để xóa" : "Xóa phần này"}
+              </Button>
+              <Button
+                type="submit"
+                disabled={isPending}
+                className="min-h-10 cursor-pointer"
+              >
+                <Save data-icon="inline-start" aria-hidden="true" />
+                Lưu nhận xét
+              </Button>
+            </DialogFooter>
+          </form>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

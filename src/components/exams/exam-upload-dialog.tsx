@@ -9,7 +9,6 @@ import {
 } from "@/app/actions/exams";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -21,8 +20,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { EXAM_SKILLS, EXAM_TYPES } from "@/lib/schemas/exam";
+import {
+  EXAM_CEFR_LEVELS,
+  EXAM_FOUR_SKILLS,
+  EXAM_SKILL_SHORT_CODES,
+} from "@/lib/schemas/exam";
 import { MAX_UPLOAD_BYTES } from "@/lib/schemas/note-submission";
 import { createClient } from "@/lib/supabase/client";
 import type { ExamFileType } from "@/lib/types/database";
@@ -49,15 +51,8 @@ export function ExamUploadDialog() {
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
-  const [examType, setExamType] = useState<string>("AEAS");
-  const [skill, setSkill] = useState<string>("Mixed");
-  const [questionType, setQuestionType] = useState("");
-  const [topic, setTopic] = useState("");
-  const [cefrLevel, setCefrLevel] = useState("A2–B1");
-  const [durationMinutes, setDurationMinutes] = useState("40");
-  const [hasAnswerKey, setHasAnswerKey] = useState(false);
-  const [notes, setNotes] = useState("");
-  const [requestAiLabels, setRequestAiLabels] = useState(true);
+  const [skill, setSkill] = useState<string>("Listening");
+  const [cefrLevel, setCefrLevel] = useState<string>("B1");
 
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -74,6 +69,7 @@ export function ExamUploadDialog() {
       setTitle(file.name.replace(/\.[^.]+$/, ""));
     }
     setError(null);
+    setWarning(null);
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -124,7 +120,6 @@ export function ExamUploadDialog() {
         return;
       }
 
-      const parsedDur = Number.parseInt(durationMinutes, 10);
       const res = await createExamAction({
         title: title.trim() || selectedFile.name,
         fileType,
@@ -132,16 +127,9 @@ export function ExamUploadDialog() {
         fileName: selectedFile.name,
         mimeType,
         fileSizeBytes: selectedFile.size,
-        examType,
-        skill,
-        questionType,
-        topic,
+        examType: "Cambridge",
+        skill: isAudio ? skill : "Reading",
         cefrLevel,
-        durationMinutes:
-          !Number.isNaN(parsedDur) && parsedDur > 0 ? parsedDur : null,
-        hasAnswerKey,
-        notes,
-        requestAiLabels: fileType !== "audio" && requestAiLabels,
       });
 
       if (!res.ok) {
@@ -158,9 +146,6 @@ export function ExamUploadDialog() {
       setOpen(false);
       setSelectedFile(null);
       setTitle("");
-      setQuestionType("");
-      setTopic("");
-      setNotes("");
       if (fileRef.current) fileRef.current.value = "";
       router.refresh();
     });
@@ -177,12 +162,14 @@ export function ExamUploadDialog() {
         Tải đề lên kho
       </DialogTrigger>
 
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Thêm đề thi vào kho nội bộ</DialogTitle>
+          <DialogTitle>Thêm đề thi vào kho (tự động tách R / L / S / W)</DialogTitle>
           <DialogDescription>
-            Lưu riêng tư trong Storage. Với PDF/ảnh, Gemini có thể đọc và đề xuất
-            nhãn; file audio chỉ gắn nhãn thủ công.
+            Khi tải PDF, AI sẽ tự động nhận diện từng kỹ năng có trong đề, tách
+            thành các file PDF riêng biệt và phân vào 4 nhóm Reading (R),
+            Listening (L), Speaking (S), Writing (W). Kỹ năng không có trong file
+            sẽ không tạo thêm.
           </DialogDescription>
         </DialogHeader>
 
@@ -201,133 +188,60 @@ export function ExamUploadDialog() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="exam-title">Tên đề thi</Label>
+            <Label htmlFor="exam-title">Tên gốc bộ đề</Label>
             <Input
               id="exam-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               required
-              placeholder="AEAS Year 7–9 Practice Test 01"
+              placeholder="Cambridge B1 Preliminary Test 1"
               className="h-11"
             />
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="exam-type">Kỳ thi</Label>
-              <select
-                id="exam-type"
-                value={examType}
-                onChange={(e) => setExamType(e.target.value)}
-                className="h-11 rounded-lg border border-input bg-background px-3 text-sm"
-              >
-                {EXAM_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+          {isAudio ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="exam-audio-skill">Kỹ năng (Audio)</Label>
+                <select
+                  id="exam-audio-skill"
+                  value={skill}
+                  onChange={(e) => setSkill(e.target.value)}
+                  className="h-11 rounded-lg border border-input bg-card px-3 text-sm text-foreground"
+                >
+                  {EXAM_FOUR_SKILLS.map((s) => (
+                    <option key={s} value={s}>
+                      {EXAM_SKILL_SHORT_CODES[s]} — {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="exam-audio-cefr">Độ khó CEFR</Label>
+                <select
+                  id="exam-audio-cefr"
+                  value={cefrLevel}
+                  onChange={(e) => setCefrLevel(e.target.value)}
+                  className="h-11 rounded-lg border border-input bg-card px-3 text-sm text-foreground"
+                >
+                  {EXAM_CEFR_LEVELS.map((lv) => (
+                    <option key={lv} value={lv}>
+                      {lv}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="exam-skill">Kỹ năng</Label>
-              <select
-                id="exam-skill"
-                value={skill}
-                onChange={(e) => setSkill(e.target.value)}
-                className="h-11 rounded-lg border border-input bg-background px-3 text-sm"
-              >
-                {EXAM_SKILLS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
+          ) : (
+            <div className="flex items-start gap-2 rounded-lg border bg-accent/35 px-3 py-2.5 text-xs text-foreground">
+              <Sparkles className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+              <span>
+                PDF / ảnh sẽ tự động gửi AI nhận diện độ khó CEFR và tách thành
+                tối đa 4 file riêng cho{" "}
+                <strong>Reading (R), Listening (L), Speaking (S), Writing (W)</strong>.
+              </span>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="exam-cefr">Mức CEFR</Label>
-              <Input
-                id="exam-cefr"
-                value={cefrLevel}
-                onChange={(e) => setCefrLevel(e.target.value)}
-                placeholder="A2–B1"
-                className="h-11"
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label htmlFor="exam-qtype">Dạng bài (tùy chọn)</Label>
-              <Input
-                id="exam-qtype"
-                value={questionType}
-                onChange={(e) => setQuestionType(e.target.value)}
-                placeholder="MCQ, Cloze, Essay…"
-                className="h-11"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="exam-duration">Độ dài (phút)</Label>
-              <Input
-                id="exam-duration"
-                type="number"
-                min={1}
-                max={300}
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(e.target.value)}
-                className="h-11"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="exam-topic">Chủ đề</Label>
-            <Input
-              id="exam-topic"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              placeholder="Environment, School life…"
-              className="h-11"
-            />
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-sm">
-              <Checkbox
-                checked={hasAnswerKey}
-                onCheckedChange={(val) => setHasAnswerKey(Boolean(val))}
-              />
-              <span>Có đáp án / Answer key kèm theo</span>
-            </label>
-
-            {isAudio ? (
-              <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                Tệp audio chỉ lưu và gắn nhãn thủ công (không dùng AI chuyển âm
-                thanh).
-              </p>
-            ) : (
-              <label className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg border bg-accent/35 px-3 py-2 text-sm">
-                <Checkbox
-                  checked={requestAiLabels}
-                  onCheckedChange={(val) => setRequestAiLabels(Boolean(val))}
-                />
-                <span className="flex items-center gap-1.5">
-                  <Sparkles className="size-4 text-primary" aria-hidden="true" />
-                  Nhờ Gemini đọc PDF/ảnh và đề xuất nhãn (lưu nháp để bạn chỉnh)
-                </span>
-              </label>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="exam-notes">Ghi chú thêm</Label>
-            <Textarea
-              id="exam-notes"
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </div>
+          )}
 
           {error ? (
             <Alert variant="destructive">
@@ -355,7 +269,11 @@ export function ExamUploadDialog() {
               disabled={isPending}
               className="min-h-11 cursor-pointer"
             >
-              {isPending ? "Đang tải lên…" : "Lưu vào kho đề"}
+              {isPending
+                ? isAudio
+                  ? "Đang tải audio…"
+                  : "Đang tải & AI tách R/L/S/W…"
+                : "Tải lên & tách kỹ năng"}
             </Button>
           </DialogFooter>
         </form>

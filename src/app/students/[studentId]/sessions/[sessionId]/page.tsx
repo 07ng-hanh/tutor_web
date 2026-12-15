@@ -3,7 +3,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ClipboardCheck, Play, Video } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
-import { SessionExamsCard } from "@/components/exams/session-exams-card";
 import { PendingHomeworkBanner } from "@/components/homework/pending-homework-banner";
 import { GenerateFeedbackCard } from "@/components/sessions/generate-feedback-card";
 import { SessionNoteEditor } from "@/components/sessions/session-note-editor";
@@ -51,9 +50,6 @@ async function SessionWorkspaceContent({
     submissions,
     assessments,
     pendingAssignments,
-    exams,
-    sessionExamUsages,
-    studentExamUsages,
   } = data;
 
   const activeSubjectIds = new Set(sessionSubjects.map((ss) => ss.subject_id));
@@ -181,7 +177,6 @@ async function SessionWorkspaceContent({
           />
           <SubmissionsList
             submissions={submissions}
-            subjects={subjects}
             studentId={student.id}
             sessionId={session.id}
           />
@@ -204,15 +199,6 @@ async function SessionWorkspaceContent({
           sessionId={session.id}
           initialSummary={session.zalo_summary}
           suggestedTemplate={suggestedZalo}
-        />
-
-        <SessionExamsCard
-          studentId={student.id}
-          sessionId={session.id}
-          subjects={availableSubjects}
-          exams={exams}
-          sessionExamUsages={sessionExamUsages}
-          studentExamUsages={studentExamUsages}
         />
       </div>
     </AppShell>
