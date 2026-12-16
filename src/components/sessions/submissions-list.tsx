@@ -2,7 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ExternalLink, MessageSquareText, RefreshCw } from "lucide-react";
+import {
+  ExternalLink,
+  FileDown,
+  MessageSquareText,
+  RefreshCw,
+} from "lucide-react";
 import {
   getSubmissionSignedUrlAction,
   reanalyzeSubmissionAction,
@@ -10,7 +15,7 @@ import {
 import { SubmissionDetailDialog } from "@/components/sessions/submission-detail-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -71,6 +76,12 @@ function canReanalyzeSubmission(sub: SubmissionRow): boolean {
     return Boolean((sub.ocr_text ?? sub.text_content)?.trim());
   }
   return false;
+}
+
+function hasWritingGrading(sub: SubmissionRow): boolean {
+  if (sub.section_kind !== "writing" || !sub.ai_analysis) return false;
+  const parsed = writingSectionAnalysisSchema.safeParse(sub.ai_analysis);
+  return parsed.success && parsed.data.grading !== null;
 }
 
 export function SubmissionsList({
@@ -196,24 +207,47 @@ export function SubmissionsList({
                               Trang: {sub.page_numbers.join(", ")}
                             </p>
                           ) : null}
-                          {canReanalyzeSubmission(sub) ? (
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              disabled={isPending || reloadingId !== null}
-                              onClick={() => handleReanalyze(sub)}
-                              className="mt-0.5 h-8 min-h-8 cursor-pointer px-2.5 text-xs"
-                            >
-                              <RefreshCw
-                                data-icon="inline-start"
-                                aria-hidden="true"
-                                className={isReloading ? "animate-spin" : undefined}
-                              />
-                              {isReloading
-                                ? "Đang phân tích lại…"
-                                : "Phân tích lại AI"}
-                            </Button>
+                          {canReanalyzeSubmission(sub) || hasWritingGrading(sub) ? (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              {canReanalyzeSubmission(sub) ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={isPending || reloadingId !== null}
+                                  onClick={() => handleReanalyze(sub)}
+                                  className="h-8 min-h-8 cursor-pointer px-2.5 text-xs"
+                                >
+                                  <RefreshCw
+                                    data-icon="inline-start"
+                                    aria-hidden="true"
+                                    className={isReloading ? "animate-spin" : undefined}
+                                  />
+                                  {isReloading
+                                    ? "Đang phân tích lại…"
+                                    : "Phân tích lại AI"}
+                                </Button>
+                              ) : null}
+                              {hasWritingGrading(sub) ? (
+                                <a
+                                  href={`/api/submissions/${sub.id}/writing-pdf`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={buttonVariants({
+                                    variant: "outline",
+                                    size: "sm",
+                                    className:
+                                      "h-8 min-h-8 cursor-pointer px-2.5 text-xs",
+                                  })}
+                                >
+                                  <FileDown
+                                    data-icon="inline-start"
+                                    aria-hidden="true"
+                                  />
+                                  Xuất PDF A4
+                                </a>
+                              ) : null}
+                            </div>
                           ) : null}
                         </div>
                       </TableCell>

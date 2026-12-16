@@ -1,0 +1,109 @@
+import { renderToBuffer } from "@react-pdf/renderer";
+import type { NextRequest } from "next/server";
+import { WritingFeedbackPdfDocument } from "@/lib/reports/writing-feedback-pdf-document";
+import { writingSectionAnalysisSchema } from "@/lib/schemas/submission-analysis";
+import { requireOwnerForAction } from "@/lib/supabase/auth";
+
+export async function GET(
+  _request: NextRequest,
+  context: { params: Promise<{ submissionId: string }> }
+) {
+  let owner: Awaited<ReturnType<typeof requireOwnerForAction>>;
+  try {
+    owner = await requireOwnerForAction();
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Chưa đăng nhập tài khoản hợp lệ.";
+    return Response.json({ error: msg }, { status: 401 });
+  }
+
+  try {
+    const { submissionId } = await context.params;
+    const { supabase, userId } = owner;
+
+    const { data: submission, error } = await supabase
+      .from("submissions")
+      .select(
+        "id, student_id, session_id, section_kind, title, ai_analysis, teacher_feedback"
+      )
+      .eq("id", submissionId)
+      .eq("owner_id", userId)
+      .maybeSingle();
+
+    if (error || !submission) {
+      return Response.json(
+        { error: "Không tìm thấy bài làm." },
+        { status: 404 }
+      );
+    }
+
+    if (submission.section_kind !== "writing") {
+      return Response.json(
+        { error: "Chỉ hỗ trợ xuất phiếu PDF cho phần bài làm Writing." },
+        { status: 400 }
+      );
+    }
+
+    const parsed = writingSectionAnalysisSchema.safeParse(submission.ai_analysis);
+    if (!parsed.success || !parsed.data.grading) {
+      return Response.json(
+        {
+          error:
+            "Bài Writing này chưa có kết quả chấm phân tích AI để xuất PDF.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const [{ data: student }, { data: session }] = await Promise.all([
+      supabase
+        .from("students")
+        .select("student_code, full_name")
+        .eq("id", submission.student_id)
+        .eq("owner_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("sessions")
+        .select("session_number, session_date")
+        .eq("id", submission.session_id)
+        .eq("owner_id", userId)
+        .maybeSingle(),
+    ]);
+
+    const studentCode = student?.student_code ?? "HS";
+    const studentName = student?.full_name ?? studentCode;
+
+    const pdfBuffer = await renderToBuffer(
+      <WritingFeedbackPdfDocument
+        studentName={studentName}
+        studentCode={studentCode}
+        sessionNumber={session?.session_number ?? null}
+        sessionDate={session?.session_date ?? null}
+        title={submission.title}
+        taskPrompt={parsed.data.taskPrompt}
+        grading={parsed.data.grading}
+        teacherFeedback={submission.teacher_feedback}
+      />
+    );
+
+    const safeCode = studentCode.replace(/[^a-zA-Z0-9_-]/g, "-");
+    const sessionTag =
+      session?.session_number != null ? `buoi-${session.session_number}` : "writing";
+    const filename = `writing-feedback-${safeCode}-${sessionTag}.pdf`;
+
+    return new Response(new Uint8Array(pdfBuffer), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "private, no-store",
+      },
+    });
+  } catch (err) {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : "Không thể xuất file PDF feedback Writing.";
+    return Response.json({ error: msg }, { status: 500 });
+  }
+}

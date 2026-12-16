@@ -6,6 +6,7 @@ import {
   Check,
   ClipboardCopy,
   ExternalLink,
+  FileDown,
   RefreshCw,
   Save,
   Sparkles,
@@ -20,7 +21,7 @@ import {
 } from "@/app/actions/sessions";
 import { WritingGradingView } from "@/components/sessions/writing-grading-view";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -238,6 +239,21 @@ export function SubmissionDetailDialog({
           <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
             <DialogTitle className="text-base">{submission.title}</DialogTitle>
             <div className="flex flex-wrap items-center gap-2">
+              {parsedWriting?.success && parsedWriting.data.grading ? (
+                <a
+                  href={`/api/submissions/${submission.id}/writing-pdf`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={buttonVariants({
+                    variant: "outline",
+                    size: "sm",
+                    className: "min-h-9 cursor-pointer text-xs",
+                  })}
+                >
+                  <FileDown data-icon="inline-start" aria-hidden="true" />
+                  Xuất PDF A4
+                </a>
+              ) : null}
               {(submission.submission_type === "pdf" ||
                 submission.submission_type === "image") &&
               submission.storage_path ? (
