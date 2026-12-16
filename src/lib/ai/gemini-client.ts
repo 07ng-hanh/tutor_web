@@ -2,7 +2,14 @@ import {
   createGoogleGenerativeAI,
   type GoogleLanguageModelOptions,
 } from "@ai-sdk/google";
-import { generateText, Output, type UserModelMessage } from "ai";
+import {
+  APICallError,
+  NoObjectGeneratedError,
+  RetryError,
+  generateText,
+  Output,
+  type UserModelMessage,
+} from "ai";
 import type { z } from "zod";
 import {
   DEFAULT_GEMINI_MODEL,
@@ -10,16 +17,121 @@ import {
   getGeminiModel,
   getGeminiThinkingLevel,
   normalizeGeminiModelId,
+  type GeminiThinkingLevel,
 } from "@/lib/env";
 
 const FALLBACK_GEMINI_MODELS = [
   "gemini-4-hydrogen",
   "gemini-4-carbon",
+  "gemini-4-argon",
+  "gemini-3.8-flash",
   "gemini-3.5-flash",
   "gemini-3.5-flash-lite",
 ] as const;
 
-function isModelUnavailableError(message: string): boolean {
+const WAVE2_RECOVERY_MODELS = [
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
+] as const;
+
+const COOLDOWN_MS = 90_000;
+const ATTEMPT_TIMEOUT_MS = 35_000;
+const WAVE2_BUDGET_MS = 45_000;
+
+/** Lưu thời điểm hết cooldown trong bộ nhớ để các bước nối tiếp né model đang 503/quá tải. */
+const modelCooldownUntil = new Map<string, number>();
+
+interface ErrorDetails {
+  message: string;
+  statusCode?: number;
+  isNoObjectError: boolean;
+}
+
+function unwrapError(err: unknown): unknown {
+  let current = err;
+  for (let depth = 0; depth < 4; depth += 1) {
+    if (!RetryError.isInstance(current)) break;
+    const inner =
+      current.lastError ?? current.errors[current.errors.length - 1];
+    if (!inner || inner === current) break;
+    current = inner;
+  }
+  return current;
+}
+
+function extractErrorDetails(err: unknown): ErrorDetails {
+  const outerMessage = err instanceof Error ? err.message : String(err);
+  const unwrapped = unwrapError(err);
+
+  if (APICallError.isInstance(unwrapped)) {
+    const bodyText = unwrapped.responseBody?.trim();
+    const combined = bodyText
+      ? `${unwrapped.message} (${bodyText})`
+      : unwrapped.message;
+    return {
+      message: combined || outerMessage,
+      statusCode: unwrapped.statusCode,
+      isNoObjectError: false,
+    };
+  }
+
+  if (
+    NoObjectGeneratedError.isInstance(err) ||
+    NoObjectGeneratedError.isInstance(unwrapped)
+  ) {
+    const msg = unwrapped instanceof Error ? unwrapped.message : outerMessage;
+    return {
+      message: msg,
+      isNoObjectError: true,
+    };
+  }
+
+  if (unwrapped instanceof Error) {
+    return {
+      message: unwrapped.message || outerMessage,
+      isNoObjectError: false,
+    };
+  }
+
+  return {
+    message: outerMessage,
+    isNoObjectError: false,
+  };
+}
+
+function isAuthError(message: string, statusCode?: number): boolean {
+  if (statusCode === 401 || statusCode === 403) return true;
+  return /api[_ ]?key|unauthenticated|permission denied|401|403/i.test(message);
+}
+
+function isQuotaOrRateError(message: string, statusCode?: number): boolean {
+  if (statusCode === 429) return true;
+  return /quota|resource_exhausted|rate limit|too many requests|429/i.test(
+    message
+  );
+}
+
+function isHighDemandOrTransientError(
+  message: string,
+  statusCode?: number
+): boolean {
+  if (
+    statusCode === 408 ||
+    statusCode === 429 ||
+    statusCode === 500 ||
+    statusCode === 502 ||
+    statusCode === 503 ||
+    statusCode === 504
+  ) {
+    return true;
+  }
+  return /high demand|overloaded|temporarily|try again later|unavailable|resource_exhausted|rate limit|too many requests|quota|deadline|timed out|timeout|aborted|internal error|service unavailable|bad gateway|gateway timeout|fetch failed|econnreset|etimedout|socket/i.test(
+    message
+  );
+}
+
+function isModelUnavailableError(message: string, statusCode?: number): boolean {
+  if (statusCode === 404) return true;
   return /no longer available|not found|is not supported|deprecated|unknown model|invalid model/i.test(
     message
   );
@@ -33,7 +145,9 @@ function extractSuggestedModel(
   message: string,
   failedModel: string
 ): string | null {
-  const matches = Array.from(message.matchAll(/models\/([a-z0-9][a-z0-9._-]+)/gi));
+  const matches = Array.from(
+    message.matchAll(/models\/([a-z0-9][a-z0-9._-]+)/gi)
+  );
   for (const match of matches) {
     const candidate = match[1]?.trim();
     if (
@@ -46,34 +160,75 @@ function extractSuggestedModel(
   return null;
 }
 
+function buildOrderedCandidates(primaryModel: string): string[] {
+  const unique: string[] = [];
+  const seen = new Set<string>();
+
+  for (const model of [primaryModel, ...FALLBACK_GEMINI_MODELS]) {
+    if (!model || seen.has(model)) continue;
+    seen.add(model);
+    unique.push(model);
+  }
+
+  const now = Date.now();
+  const healthy: string[] = [];
+  const cooled: Array<{ model: string; until: number }> = [];
+
+  for (const model of unique) {
+    const until = modelCooldownUntil.get(model) ?? 0;
+    if (until > now) {
+      cooled.push({ model, until });
+    } else {
+      if (until > 0) modelCooldownUntil.delete(model);
+      healthy.push(model);
+    }
+  }
+
+  cooled.sort((a, b) => a.until - b.until);
+  return [...healthy, ...cooled.map((item) => item.model)];
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 function formatGeminiError(err: unknown, triedModels: string[]): Error {
-  const rawMessage = err instanceof Error ? err.message : String(err);
+  const { message, statusCode } = extractErrorDetails(err);
 
-  if (/api[_ ]?key|unauthenticated|permission denied|401|403/i.test(rawMessage)) {
+  if (isAuthError(message, statusCode)) {
     return new Error(
-      `API key Google AI Studio không hợp lệ hoặc chưa được cấp quyền (${rawMessage}).`
+      `API key Google AI Studio không hợp lệ hoặc chưa được cấp quyền (${message}).`
     );
   }
 
-  if (/quota|resource_exhausted|rate limit|429/i.test(rawMessage)) {
+  if (isQuotaOrRateError(message, statusCode)) {
     return new Error(
-      `Google AI Studio API đã vượt hạn mức/tần suất (lưu ý gói Gemini AI Pro trên web tách riêng với hạn mức API của AI Studio). Chi tiết: ${rawMessage}`
+      `Google AI Studio API tạm thời vượt hạn mức/tần suất (đã thử chuyển qua các model dự phòng: ${triedModels.join(", ")}). Vui lòng thử lại sau ít phút. Chi tiết: ${message}`
     );
   }
 
-  if (isModelUnavailableError(rawMessage)) {
+  if (isHighDemandOrTransientError(message, statusCode)) {
     return new Error(
-      `Model Gemini không khả dụng (đã thử: ${triedModels.join(", ")}). Hãy đặt biến môi trường GEMINI_MODEL=${DEFAULT_GEMINI_MODEL} trong Vercel. Chi tiết: ${rawMessage}`
+      `Hệ thống Google Gemini API đang quá tải tạm thời ở tất cả các model dự phòng (${triedModels.join(", ")}). Vui lòng bấm thử lại sau 15–30 giây. Chi tiết: ${message}`
     );
   }
 
-  return new Error(rawMessage);
+  if (isModelUnavailableError(message, statusCode)) {
+    return new Error(
+      `Model Gemini không khả dụng (đã thử: ${triedModels.join(", ")}). Hãy đặt biến môi trường GEMINI_MODEL=${DEFAULT_GEMINI_MODEL} trong Vercel. Chi tiết: ${message}`
+    );
+  }
+
+  return new Error(message);
 }
 
 /**
- * Gọi Gemini structured output với mức thinking cao (mặc định gemini-4-hydrogen,
- * thinkingLevel: "high") và tự động fallback sang gemini-4-carbon / các model mới
- * nếu model cấu hình không khả dụng.
+ * Gọi Gemini structured output với mức thinking cấu hình (mặc định gemini-4-hydrogen,
+ * thinkingLevel: "high"), vô hiệu hóa retry mù trên cùng một model quá tải để chuyển nhanh
+ * sang chuỗi model dự phòng (gemini-4-carbon, gemini-4-argon, gemini-3.8-flash,
+ * gemini-3.5-flash, gemini-3.5-flash-lite) khi gặp 503 high demand / 429 / 5xx / lỗi parse.
  */
 export async function runGeminiStructuredOutput<T extends z.ZodType>({
   instructions,
@@ -93,20 +248,49 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
 
   const google = createGoogleGenerativeAI({ apiKey });
   const thinkingLevel = getGeminiThinkingLevel();
-  const queue: string[] = [normalizeGeminiModelId(getGeminiModel())];
+  const startedAt = Date.now();
+  const queue = buildOrderedCandidates(normalizeGeminiModelId(getGeminiModel()));
   const tried = new Set<string>();
   let lastError: unknown = null;
+  let hadTransientError = false;
 
-  const enqueueFallbacks = (errorMessage: string, failedModel: string) => {
-    const suggested = extractSuggestedModel(errorMessage, failedModel);
-    if (suggested && !tried.has(suggested) && !queue.includes(suggested)) {
-      queue.unshift(suggested);
-    }
+  const invokeModel = async (
+    modelId: string,
+    overrideThinkingLevel: GeminiThinkingLevel | null
+  ): Promise<z.infer<T>> => {
+    const { output } = await generateText({
+      model: google(modelId),
+      instructions,
+      messages,
+      output: Output.object({ schema }),
+      maxRetries: 0,
+      abortSignal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+      ...(overrideThinkingLevel
+        ? {
+            providerOptions: {
+              google: {
+                thinkingConfig: { thinkingLevel: overrideThinkingLevel },
+              } satisfies GoogleLanguageModelOptions,
+            },
+          }
+        : {}),
+    });
 
-    for (const fallback of FALLBACK_GEMINI_MODELS) {
-      if (!tried.has(fallback) && !queue.includes(fallback)) {
-        queue.push(fallback);
+    return schema.parse(output);
+  };
+
+  const attemptModelWithThinkingFallback = async (
+    modelId: string,
+    preferredLevel: GeminiThinkingLevel
+  ): Promise<z.infer<T>> => {
+    try {
+      return await invokeModel(modelId, preferredLevel);
+    } catch (err) {
+      const details = extractErrorDetails(err);
+      if (isThinkingConfigError(details.message)) {
+        return await invokeModel(modelId, null);
       }
+      throw err;
     }
   };
 
@@ -115,51 +299,69 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
     if (!modelId || tried.has(modelId)) continue;
     tried.add(modelId);
 
-    const callModel = (withThinkingConfig: boolean) =>
-      generateText({
-        model: google(modelId),
-        instructions,
-        messages,
-        output: Output.object({ schema }),
-        ...(withThinkingConfig
-          ? {
-              providerOptions: {
-                google: {
-                  thinkingConfig: { thinkingLevel },
-                } satisfies GoogleLanguageModelOptions,
-              },
-            }
-          : {}),
-      });
-
     try {
-      const { output } = await callModel(true);
-      return { output: schema.parse(output), modelUsed: modelId };
+      const parsedOutput = await attemptModelWithThinkingFallback(
+        modelId,
+        thinkingLevel
+      );
+      modelCooldownUntil.delete(modelId);
+      return { output: parsedOutput, modelUsed: modelId };
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-
-      if (isThinkingConfigError(msg)) {
-        try {
-          const { output } = await callModel(false);
-          return { output: schema.parse(output), modelUsed: modelId };
-        } catch (retryErr) {
-          lastError = retryErr;
-          const retryMsg =
-            retryErr instanceof Error ? retryErr.message : String(retryErr);
-          if (!isModelUnavailableError(retryMsg)) {
-            throw formatGeminiError(retryErr, Array.from(tried));
-          }
-          enqueueFallbacks(retryMsg, modelId);
-          continue;
-        }
-      }
-
       lastError = err;
-      if (!isModelUnavailableError(msg)) {
+      const details = extractErrorDetails(err);
+
+      if (isAuthError(details.message, details.statusCode)) {
         throw formatGeminiError(err, Array.from(tried));
       }
 
-      enqueueFallbacks(msg, modelId);
+      const isTransient = isHighDemandOrTransientError(
+        details.message,
+        details.statusCode
+      );
+      const isUnavailable = isModelUnavailableError(
+        details.message,
+        details.statusCode
+      );
+
+      if (isTransient) {
+        hadTransientError = true;
+        modelCooldownUntil.set(modelId, Date.now() + COOLDOWN_MS);
+      }
+
+      if (!isTransient && !isUnavailable && !details.isNoObjectError) {
+        throw formatGeminiError(err, Array.from(tried));
+      }
+
+      if (isUnavailable) {
+        const suggested = extractSuggestedModel(details.message, modelId);
+        if (suggested && !tried.has(suggested) && !queue.includes(suggested)) {
+          queue.unshift(suggested);
+        }
+      }
+    }
+  }
+
+  // Wave-2 recovery: nếu toàn bộ chuỗi model vừa gặp spike quá tải/503 tạm thời
+  // và tổng thời gian còn thoải mái, nghỉ ngắn 1.5s+jitter rồi thử lại các model nhẹ.
+  if (hadTransientError && Date.now() - startedAt < WAVE2_BUDGET_MS) {
+    const jitterMs = Math.floor(Math.random() * 400);
+    await sleep(1500 + jitterMs);
+
+    for (const recoveryModel of WAVE2_RECOVERY_MODELS) {
+      try {
+        const parsedOutput = await attemptModelWithThinkingFallback(
+          recoveryModel,
+          "low"
+        );
+        modelCooldownUntil.delete(recoveryModel);
+        return { output: parsedOutput, modelUsed: recoveryModel };
+      } catch (recoveryErr) {
+        lastError = recoveryErr;
+        const details = extractErrorDetails(recoveryErr);
+        if (isAuthError(details.message, details.statusCode)) {
+          throw formatGeminiError(recoveryErr, Array.from(tried));
+        }
+      }
     }
   }
 
