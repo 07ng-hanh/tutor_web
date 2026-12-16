@@ -159,6 +159,12 @@ export const regradeWritingSubmissionSchema = z.object({
   taskType: z.enum(["email", "article", "story"]).default("email"),
 });
 
+export const reanalyzeSubmissionSchema = z.object({
+  submissionId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+});
+
 function sanitizePairField(text: string): string {
   return text
     .replace(/\r?\n+/g, " ")

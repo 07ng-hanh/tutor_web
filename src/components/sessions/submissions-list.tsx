@@ -1,11 +1,16 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ExternalLink, MessageSquareText } from "lucide-react";
-import { getSubmissionSignedUrlAction } from "@/app/actions/sessions";
+import { useRouter } from "next/navigation";
+import { ExternalLink, MessageSquareText, RefreshCw } from "lucide-react";
+import {
+  getSubmissionSignedUrlAction,
+  reanalyzeSubmissionAction,
+} from "@/app/actions/sessions";
 import { SubmissionDetailDialog } from "@/components/sessions/submission-detail-dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -58,6 +63,16 @@ function getSectionMetricBadge(sub: SubmissionRow): string | null {
   return null;
 }
 
+function canReanalyzeSubmission(sub: SubmissionRow): boolean {
+  if (sub.submission_type === "pdf" || sub.submission_type === "image") {
+    return Boolean(sub.storage_path);
+  }
+  if (sub.submission_type === "text") {
+    return Boolean((sub.ocr_text ?? sub.text_content)?.trim());
+  }
+  return false;
+}
+
 export function SubmissionsList({
   submissions,
   studentId,
@@ -67,13 +82,18 @@ export function SubmissionsList({
   studentId: string;
   sessionId: string;
 }) {
+  const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [reloadingId, setReloadingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [activeSub, setActiveSub] = useState<SubmissionRow | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [activeSubId, setActiveSubId] = useState<string | null>(null);
+
+  const activeSub = submissions.find((s) => s.id === activeSubId) ?? null;
 
   function handleOpenFile(sub: SubmissionRow) {
     if (!sub.storage_path) {
-      setActiveSub(sub);
+      setActiveSubId(sub.id);
       return;
     }
     setError(null);
@@ -84,6 +104,33 @@ export function SubmissionsList({
         return;
       }
       window.open(res.url, "_blank", "noopener,noreferrer");
+    });
+  }
+
+  function handleReanalyze(sub: SubmissionRow) {
+    setError(null);
+    setNotice(null);
+    setReloadingId(sub.id);
+    startTransition(async () => {
+      try {
+        const res = await reanalyzeSubmissionAction({
+          submissionId: sub.id,
+          studentId,
+          sessionId,
+        });
+        if (!res.ok) {
+          setError(res.error ?? "Không phân tích lại được bài làm bằng AI.");
+          return;
+        }
+        setNotice(
+          res.mode === "split"
+            ? `AI đã phân tích lại và tách "${sub.title}" thành 3 phần (Từ vựng, Ngữ pháp, Writing).`
+            : `AI đã phân tích lại "${sub.title}".`
+        );
+        router.refresh();
+      } finally {
+        setReloadingId(null);
+      }
     });
   }
 
@@ -124,34 +171,56 @@ export function SubmissionsList({
                   const commentText =
                     sub.teacher_feedback?.trim() ||
                     "Chưa có nhận xét — bấm để xem / chấm bài hoặc ghi nhận xét.";
+                  const isReloading = reloadingId === sub.id;
 
                   return (
                     <TableRow key={sub.id}>
                       <TableCell className="align-top whitespace-normal">
-                        <button
-                          type="button"
-                          disabled={isPending}
-                          onClick={() => handleOpenFile(sub)}
-                          className="inline-flex cursor-pointer items-center gap-1.5 text-left text-xs font-semibold text-primary underline-offset-4 hover:underline"
-                        >
-                          <span>{sub.title}</span>
-                          {sub.storage_path ? (
-                            <ExternalLink
-                              className="size-3.5 shrink-0"
-                              aria-hidden="true"
-                            />
+                        <div className="flex flex-col items-start gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={() => handleOpenFile(sub)}
+                            className="inline-flex cursor-pointer items-center gap-1.5 text-left text-xs font-semibold text-primary underline-offset-4 hover:underline"
+                          >
+                            <span>{sub.title}</span>
+                            {sub.storage_path ? (
+                              <ExternalLink
+                                className="size-3.5 shrink-0"
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                          </button>
+                          {sub.page_numbers && sub.page_numbers.length > 0 ? (
+                            <p className="text-[11px] tabular-nums text-muted-foreground">
+                              Trang: {sub.page_numbers.join(", ")}
+                            </p>
                           ) : null}
-                        </button>
-                        {sub.page_numbers && sub.page_numbers.length > 0 ? (
-                          <p className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
-                            Trang: {sub.page_numbers.join(", ")}
-                          </p>
-                        ) : null}
+                          {canReanalyzeSubmission(sub) ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={isPending || reloadingId !== null}
+                              onClick={() => handleReanalyze(sub)}
+                              className="mt-0.5 h-8 min-h-8 cursor-pointer px-2.5 text-xs"
+                            >
+                              <RefreshCw
+                                data-icon="inline-start"
+                                aria-hidden="true"
+                                className={isReloading ? "animate-spin" : undefined}
+                              />
+                              {isReloading
+                                ? "Đang phân tích lại…"
+                                : "Phân tích lại AI"}
+                            </Button>
+                          ) : null}
+                        </div>
                       </TableCell>
                       <TableCell className="align-top whitespace-normal">
                         <button
                           type="button"
-                          onClick={() => setActiveSub(sub)}
+                          onClick={() => setActiveSubId(sub.id)}
                           className="flex w-full cursor-pointer flex-col items-start gap-1 rounded-md p-1.5 text-left transition-colors hover:bg-muted/60"
                         >
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -189,14 +258,20 @@ export function SubmissionsList({
         </CardTitle>
         <CardDescription>
           Tách thành 3 phần (Từ vựng, Ngữ pháp, Writing). Bấm tên bài để mở
-          ảnh/PDF trong tab mới; bấm vào cột Nhận xét để xem bảng/copy danh
-          sách, sửa OCR hoặc chỉnh sửa nhận xét.
+          ảnh/PDF trong tab mới, bấm Phân tích lại AI để chạy lại OCR/chấm bài,
+          hoặc bấm vào cột Nhận xét để xem bảng/copy danh sách và chỉnh sửa.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {error ? (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+
+        {notice ? (
+          <Alert>
+            <AlertDescription>{notice}</AlertDescription>
           </Alert>
         ) : null}
 
@@ -226,7 +301,7 @@ export function SubmissionsList({
             sessionId={sessionId}
             open={true}
             onOpenChange={(nextOpen) => {
-              if (!nextOpen) setActiveSub(null);
+              if (!nextOpen) setActiveSubId(null);
             }}
           />
         ) : null}

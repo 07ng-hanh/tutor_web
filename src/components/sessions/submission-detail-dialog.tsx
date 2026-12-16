@@ -6,6 +6,7 @@ import {
   Check,
   ClipboardCopy,
   ExternalLink,
+  RefreshCw,
   Save,
   Sparkles,
   Trash2,
@@ -13,6 +14,7 @@ import {
 import {
   deleteSubmissionAction,
   getSubmissionSignedUrlAction,
+  reanalyzeSubmissionAction,
   regradeWritingSubmissionAction,
   updateSubmissionFeedbackAction,
 } from "@/app/actions/sessions";
@@ -61,6 +63,7 @@ export function SubmissionDetailDialog({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isReloading, setIsReloading] = useState(false);
   const [copied, setCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -180,6 +183,33 @@ export function SubmissionDetailDialog({
     });
   }
 
+  function handleReanalyzeFile() {
+    setError(null);
+    setNotice(null);
+    setIsReloading(true);
+    startTransition(async () => {
+      try {
+        const res = await reanalyzeSubmissionAction({
+          submissionId: submission.id,
+          studentId,
+          sessionId,
+        });
+        if (!res.ok) {
+          setError(res.error ?? "Không phân tích lại được tệp bài làm bằng AI.");
+          return;
+        }
+        router.refresh();
+        if (res.mode === "split") {
+          onOpenChange(false);
+          return;
+        }
+        setNotice("AI đã phân tích lại tài liệu và cập nhật kết quả mới nhất.");
+      } finally {
+        setIsReloading(false);
+      }
+    });
+  }
+
   function handleDelete() {
     if (!confirmDelete) {
       setConfirmDelete(true);
@@ -207,19 +237,40 @@ export function SubmissionDetailDialog({
         <DialogHeader>
           <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
             <DialogTitle className="text-base">{submission.title}</DialogTitle>
-            {submission.storage_path ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={isPending}
-                onClick={handleOpenFile}
-                className="min-h-9 cursor-pointer text-xs"
-              >
-                <ExternalLink data-icon="inline-start" aria-hidden="true" />
-                Mở file trong tab mới
-              </Button>
-            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              {(submission.submission_type === "pdf" ||
+                submission.submission_type === "image") &&
+              submission.storage_path ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isPending || isReloading}
+                  onClick={handleReanalyzeFile}
+                  className="min-h-9 cursor-pointer text-xs"
+                >
+                  <RefreshCw
+                    data-icon="inline-start"
+                    aria-hidden="true"
+                    className={isReloading ? "animate-spin" : undefined}
+                  />
+                  {isReloading ? "Đang phân tích lại…" : "Phân tích lại AI"}
+                </Button>
+              ) : null}
+              {submission.storage_path ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isPending || isReloading}
+                  onClick={handleOpenFile}
+                  className="min-h-9 cursor-pointer text-xs"
+                >
+                  <ExternalLink data-icon="inline-start" aria-hidden="true" />
+                  Mở file trong tab mới
+                </Button>
+              ) : null}
+            </div>
           </div>
           <DialogDescription>
             Xem kết quả tách / chấm bài AI, sửa nhận xét hoặc chỉnh sửa text OCR
