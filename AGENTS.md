@@ -46,3 +46,12 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
   - Mọi khóa ngoại (`*_id`) và `owner_id` phải có index.
   - Bucket `tutor-files` luôn private; truy cập file chỉ qua signed URL ngắn hạn do server cấp.
 - **Dependencies**: Không cài thêm gói npm mới ngoài danh sách đã chốt trong `SPEC.md` nếu chưa hỏi và được người dùng đồng ý.
+
+## 4. Quy tắc định dạng Phiếu nhận xét Writing (PDF A4)
+- Không hiển thị mã học sinh (`student_code`) và không hiển thị mã/tên bài trên phiếu PDF.
+- Luôn hiển thị đầy đủ đề bài (`taskPrompt`), không cắt gọn.
+- Không hiển thị điểm tổng (`.../20`); chỉ giữ lại mức CEFR (`A1`, `A2`, `A2+`, `B1`, `B1+`, `B2`...) và điểm số thành phần của từng tiêu chí (`/5`).
+- Mọi câu nhận xét, trích dẫn, giải thích và cách sửa phải viết đầy đủ, tuyệt đối không cắt bằng dấu `...` hoặc `…`.
+- Không hiển thị footer (bỏ dòng "Phiếu sửa bài...", "Khổ A4").
+- Không dùng các cụm `"Checklist"`, `"B1 Prelim"` / `"B1 Preliminary"`, `"Ví dụ cụ thể"`.
+- Không hiển thị các nhãn/từ nằm trong dấu ngoặc vuông `[...]` (ví dụ `[unclear_communication]`).

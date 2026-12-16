@@ -76,10 +76,8 @@ export async function GET(
     const pdfBuffer = await renderToBuffer(
       <WritingFeedbackPdfDocument
         studentName={studentName}
-        studentCode={studentCode}
         sessionNumber={session?.session_number ?? null}
         sessionDate={session?.session_date ?? null}
-        title={submission.title}
         taskPrompt={parsed.data.taskPrompt}
         grading={parsed.data.grading}
         teacherFeedback={submission.teacher_feedback}
