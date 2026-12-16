@@ -115,10 +115,47 @@ export const vocabSectionAnalysisSchema = z.object({
 
 export type VocabSectionAnalysis = z.infer<typeof vocabSectionAnalysisSchema>;
 
+export const grammarStructureRuleSchema = z.object({
+  ruleTitleEn: z.string().trim().min(1),
+  correctFormula: z.string().trim().min(1),
+  explanationVi: z.string().trim().min(1),
+  exampleEn: z.string().trim().min(1),
+});
+
+export type GrammarStructureRule = z.infer<typeof grammarStructureRuleSchema>;
+
+export const grammarPracticeQuestionSchema = z.object({
+  number: z.number().int().min(1),
+  exerciseType: z.enum([
+    "fill_in_the_blank",
+    "multiple_choice",
+    "error_correction",
+    "sentence_rewrite",
+  ]),
+  promptEn: z.string().trim().min(1),
+  options: z.array(z.string().trim()),
+  answerEn: z.string().trim().min(1),
+  explanationVi: z.string().trim().min(1),
+});
+
+export type GrammarPracticeQuestion = z.infer<
+  typeof grammarPracticeQuestionSchema
+>;
+
+export const grammarPracticeSetSchema = z.object({
+  structures: z.array(grammarStructureRuleSchema),
+  questions: z.array(grammarPracticeQuestionSchema),
+  sourceWritingSubmissionId: z.string().optional(),
+  generatedAt: z.string().optional(),
+});
+
+export type GrammarPracticeSet = z.infer<typeof grammarPracticeSetSchema>;
+
 export const grammarSectionAnalysisSchema = z.object({
   found: z.boolean(),
   items: z.array(grammarPairSchema),
   summaryVi: z.string(),
+  practiceSet: grammarPracticeSetSchema.nullable().optional(),
 });
 
 export type GrammarSectionAnalysis = z.infer<

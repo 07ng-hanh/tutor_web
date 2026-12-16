@@ -3,6 +3,11 @@
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import {
+  buildGrammarPairsFromWritingErrors,
+  extractGrammarErrorsFromWritingGrading,
+  generateGrammarPracticeFromWritingErrors,
+} from "@/lib/ai/grammar-practice-generator";
+import {
   analyzeUploadedSubmissionFile,
   gradeWritingStrictlyWithRubric,
 } from "@/lib/ai/submission-analyzer";
@@ -13,10 +18,14 @@ import {
   buildDefaultGrammarComment,
   buildDefaultVocabComment,
   buildDefaultWritingComment,
+  grammarSectionAnalysisSchema,
   reanalyzeSubmissionSchema,
   regradeWritingSubmissionSchema,
   updateSubmissionFeedbackSchema,
   writingSectionAnalysisSchema,
+  type B1WriteGrading,
+  type GrammarPair,
+  type GrammarPracticeSet,
 } from "@/lib/schemas/submission-analysis";
 import {
   appendSessionNoteSchema,
@@ -634,6 +643,182 @@ function cleanSectionPageNumbers(rawPages: number[], totalPages: number): number
   ).sort((a, b) => a - b);
 }
 
+function mergeGrammarPairs(
+  existing: GrammarPair[],
+  additions: GrammarPair[]
+): GrammarPair[] {
+  const seen = new Set<string>();
+  const merged: GrammarPair[] = [];
+
+  for (const item of [...existing, ...additions]) {
+    const key = item.phrase.trim().toLowerCase();
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(item);
+  }
+
+  return merged;
+}
+
+function buildGrammarFeedbackWithPractice(
+  items: GrammarPair[],
+  summaryVi: string,
+  practiceSet: GrammarPracticeSet | null | undefined
+): string {
+  const base = buildDefaultGrammarComment(items, summaryVi);
+  if (practiceSet && practiceSet.questions.length > 0) {
+    return `${base} Đã tạo bộ bài tập ngữ pháp (${practiceSet.questions.length} câu · 2 file PDF đề + đáp án).`;
+  }
+  return base;
+}
+
+async function tryBuildPracticeFromWriting({
+  studentCode,
+  studentName,
+  writingGrading,
+  sourceWritingSubmissionId,
+}: {
+  studentCode: string;
+  studentName: string;
+  writingGrading: B1WriteGrading;
+  sourceWritingSubmissionId?: string;
+}): Promise<{
+  writingGrammarItems: GrammarPair[];
+  practiceSet: GrammarPracticeSet | null;
+}> {
+  const grammarErrors = extractGrammarErrorsFromWritingGrading(writingGrading);
+  if (grammarErrors.length === 0) {
+    return { writingGrammarItems: [], practiceSet: null };
+  }
+
+  const writingGrammarItems = buildGrammarPairsFromWritingErrors(grammarErrors);
+  try {
+    const { practiceSet } = await generateGrammarPracticeFromWritingErrors({
+      studentCode,
+      studentName,
+      indicativeLevel: writingGrading.indicative_level,
+      grammarErrors,
+    });
+    return {
+      writingGrammarItems,
+      practiceSet: {
+        ...practiceSet,
+        ...(sourceWritingSubmissionId ? { sourceWritingSubmissionId } : {}),
+      },
+    };
+  } catch {
+    return { writingGrammarItems, practiceSet: null };
+  }
+}
+
+async function syncWritingGrammarPracticeToSession({
+  supabase,
+  userId,
+  studentId,
+  sessionId,
+  subjectId,
+  studentCode,
+  studentName,
+  writingGrading,
+  sourceWritingSubmissionId,
+  targetGrammarSubmissionId,
+}: {
+  supabase: Awaited<ReturnType<typeof requireOwnerForAction>>["supabase"];
+  userId: string;
+  studentId: string;
+  sessionId: string;
+  subjectId: string | null;
+  studentCode: string;
+  studentName: string;
+  writingGrading: B1WriteGrading;
+  sourceWritingSubmissionId?: string;
+  targetGrammarSubmissionId?: string;
+}): Promise<void> {
+  const { writingGrammarItems, practiceSet } = await tryBuildPracticeFromWriting({
+    studentCode,
+    studentName,
+    writingGrading,
+    sourceWritingSubmissionId,
+  });
+
+  if (writingGrammarItems.length === 0) return;
+
+  const baseQuery = supabase
+    .from("submissions")
+    .select("id, ai_analysis")
+    .eq("student_id", studentId)
+    .eq("session_id", sessionId)
+    .eq("owner_id", userId);
+
+  const { data: targetGrammar } = targetGrammarSubmissionId
+    ? await baseQuery.eq("id", targetGrammarSubmissionId).maybeSingle()
+    : await baseQuery
+        .eq("section_kind", "grammar")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+  const defaultSummary =
+    "Lỗi ngữ pháp trích từ bài Writing kèm bộ bài tập luyện tập theo từng lỗi.";
+
+  if (targetGrammar) {
+    const existingParsed = grammarSectionAnalysisSchema.safeParse(
+      targetGrammar.ai_analysis
+    );
+    const existingItems = existingParsed.success ? existingParsed.data.items : [];
+    const existingSummary = existingParsed.success
+      ? existingParsed.data.summaryVi
+      : "";
+    const existingPractice = existingParsed.success
+      ? existingParsed.data.practiceSet ?? null
+      : null;
+
+    const mergedItems = mergeGrammarPairs(existingItems, writingGrammarItems);
+    const nextSummary = existingSummary || defaultSummary;
+    const nextPractice = practiceSet ?? existingPractice;
+
+    await supabase
+      .from("submissions")
+      .update({
+        ai_analysis: {
+          found: true,
+          items: mergedItems,
+          summaryVi: nextSummary,
+          practiceSet: nextPractice,
+        },
+        teacher_feedback: buildGrammarFeedbackWithPractice(
+          mergedItems,
+          nextSummary,
+          nextPractice
+        ),
+      })
+      .eq("id", targetGrammar.id)
+      .eq("owner_id", userId);
+    return;
+  }
+
+  await supabase.from("submissions").insert({
+    owner_id: userId,
+    session_id: sessionId,
+    student_id: studentId,
+    subject_id: subjectId,
+    section_kind: "grammar",
+    title: "Bài tập Ngữ pháp từ Writing",
+    submission_type: "text",
+    ai_analysis: {
+      found: true,
+      items: writingGrammarItems,
+      summaryVi: defaultSummary,
+      practiceSet,
+    },
+    teacher_feedback: buildGrammarFeedbackWithPractice(
+      writingGrammarItems,
+      defaultSummary,
+      practiceSet
+    ),
+  });
+}
+
 async function buildSplitSectionRows({
   supabase,
   userId,
@@ -742,6 +927,26 @@ async function buildSplitSectionRows({
     resolveSectionFile("writing", extraction.writing.pageNumbers),
   ]);
 
+  const writingPractice = writingGrading
+    ? await tryBuildPracticeFromWriting({
+        studentCode,
+        studentName,
+        writingGrading,
+      })
+    : { writingGrammarItems: [], practiceSet: null };
+
+  const mergedGrammarItems = mergeGrammarPairs(
+    extraction.grammar.items,
+    writingPractice.writingGrammarItems
+  );
+  const grammarFound =
+    extraction.grammar.found || writingPractice.writingGrammarItems.length > 0;
+  const grammarSummaryVi =
+    extraction.grammar.summaryVi ||
+    (writingPractice.writingGrammarItems.length > 0
+      ? "Đã tự động tổng hợp các lỗi ngữ pháp từ bài Writing và sinh bộ bài tập theo từng lỗi."
+      : "");
+
   const writingComment = writingGrading
     ? buildDefaultWritingComment(writingGrading)
     : extraction.writing.found
@@ -786,13 +991,15 @@ async function buildSplitSectionRows({
       file_size_bytes: grammarFile.fileSizeBytes,
       page_numbers: grammarFile.pageNumbers,
       ai_analysis: {
-        found: extraction.grammar.found,
-        items: extraction.grammar.items,
-        summaryVi: extraction.grammar.summaryVi,
+        found: grammarFound,
+        items: mergedGrammarItems,
+        summaryVi: grammarSummaryVi,
+        practiceSet: writingPractice.practiceSet,
       },
-      teacher_feedback: buildDefaultGrammarComment(
-        extraction.grammar.items,
-        extraction.grammar.summaryVi
+      teacher_feedback: buildGrammarFeedbackWithPractice(
+        mergedGrammarItems,
+        grammarSummaryVi,
+        writingPractice.practiceSet
       ),
     },
     {
@@ -1081,6 +1288,18 @@ export async function reanalyzeSubmissionAction(rawInput: unknown): Promise<{
         };
       }
 
+      await syncWritingGrammarPracticeToSession({
+        supabase,
+        userId,
+        studentId: input.studentId,
+        sessionId: input.sessionId,
+        subjectId: submission.subject_id,
+        studentCode: student.student_code,
+        studentName: student.full_name,
+        writingGrading: grading,
+        sourceWritingSubmissionId: submission.id,
+      });
+
       revalidatePath(`/students/${input.studentId}`);
       revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
       return { ok: true, mode: "updated", modelUsed };
@@ -1165,6 +1384,13 @@ export async function reanalyzeSubmissionAction(rawInput: unknown): Promise<{
           extraction.grammar.pageNumbers,
           totalPages
         );
+        const existingGrammarParsed = grammarSectionAnalysisSchema.safeParse(
+          submission.ai_analysis
+        );
+        const preservedPracticeSet = existingGrammarParsed.success
+          ? existingGrammarParsed.data.practiceSet ?? null
+          : null;
+
         const { error: updateErr } = await supabase
           .from("submissions")
           .update({
@@ -1173,10 +1399,12 @@ export async function reanalyzeSubmissionAction(rawInput: unknown): Promise<{
               found: extraction.grammar.found,
               items: extraction.grammar.items,
               summaryVi: extraction.grammar.summaryVi,
+              practiceSet: preservedPracticeSet,
             },
-            teacher_feedback: buildDefaultGrammarComment(
+            teacher_feedback: buildGrammarFeedbackWithPractice(
               extraction.grammar.items,
-              extraction.grammar.summaryVi
+              extraction.grammar.summaryVi,
+              preservedPracticeSet
             ),
           })
           .eq("id", submission.id)
@@ -1187,6 +1415,35 @@ export async function reanalyzeSubmissionAction(rawInput: unknown): Promise<{
             ok: false,
             error: `Không lưu được kết quả Ngữ pháp mới: ${updateErr.message}`,
           };
+        }
+
+        const { data: latestWriting } = await supabase
+          .from("submissions")
+          .select("id, ai_analysis")
+          .eq("student_id", input.studentId)
+          .eq("session_id", input.sessionId)
+          .eq("owner_id", userId)
+          .eq("section_kind", "writing")
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        const parsedLatestWriting = latestWriting
+          ? writingSectionAnalysisSchema.safeParse(latestWriting.ai_analysis)
+          : null;
+        if (parsedLatestWriting?.success && parsedLatestWriting.data.grading) {
+          await syncWritingGrammarPracticeToSession({
+            supabase,
+            userId,
+            studentId: input.studentId,
+            sessionId: input.sessionId,
+            subjectId: submission.subject_id,
+            studentCode: student.student_code,
+            studentName: student.full_name,
+            writingGrading: parsedLatestWriting.data.grading,
+            sourceWritingSubmissionId: latestWriting?.id,
+            targetGrammarSubmissionId: submission.id,
+          });
         }
       } else {
         const cleanPages = cleanSectionPageNumbers(
@@ -1221,6 +1478,20 @@ export async function reanalyzeSubmissionAction(rawInput: unknown): Promise<{
             ok: false,
             error: `Không lưu được kết quả Writing mới: ${updateErr.message}`,
           };
+        }
+
+        if (writingGrading) {
+          await syncWritingGrammarPracticeToSession({
+            supabase,
+            userId,
+            studentId: input.studentId,
+            sessionId: input.sessionId,
+            subjectId: submission.subject_id,
+            studentCode: student.student_code,
+            studentName: student.full_name,
+            writingGrading,
+            sourceWritingSubmissionId: submission.id,
+          });
         }
       }
 
@@ -1358,7 +1629,7 @@ export async function regradeWritingSubmissionAction(rawInput: unknown): Promise
         .maybeSingle(),
       supabase
         .from("submissions")
-        .select("id")
+        .select("id, subject_id")
         .eq("id", input.submissionId)
         .eq("student_id", input.studentId)
         .eq("session_id", input.sessionId)
@@ -1402,6 +1673,19 @@ export async function regradeWritingSubmissionAction(rawInput: unknown): Promise
       return { ok: false, error: `Không lưu được kết quả chấm Writing: ${error.message}` };
     }
 
+    await syncWritingGrammarPracticeToSession({
+      supabase,
+      userId,
+      studentId: input.studentId,
+      sessionId: input.sessionId,
+      subjectId: existingSub.subject_id,
+      studentCode: student.student_code,
+      studentName: student.full_name,
+      writingGrading: grading,
+      sourceWritingSubmissionId: existingSub.id,
+    });
+
+    revalidatePath(`/students/${input.studentId}`);
     revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
     return { ok: true, teacherFeedback };
   } catch (err) {

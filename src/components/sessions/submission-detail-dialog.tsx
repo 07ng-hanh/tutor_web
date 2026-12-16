@@ -6,6 +6,7 @@ import {
   Check,
   ClipboardCopy,
   ExternalLink,
+  FileCheck2,
   FileDown,
   RefreshCw,
   Save,
@@ -239,6 +240,38 @@ export function SubmissionDetailDialog({
           <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
             <DialogTitle className="text-base">{submission.title}</DialogTitle>
             <div className="flex flex-wrap items-center gap-2">
+              {parsedGrammar?.success &&
+              parsedGrammar.data.practiceSet &&
+              parsedGrammar.data.practiceSet.questions.length > 0 ? (
+                <>
+                  <a
+                    href={`/api/submissions/${submission.id}/grammar-pdf?type=exercises`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                      className: "min-h-9 cursor-pointer text-xs",
+                    })}
+                  >
+                    <FileDown data-icon="inline-start" aria-hidden="true" />
+                    PDF Đề bài
+                  </a>
+                  <a
+                    href={`/api/submissions/${submission.id}/grammar-pdf?type=answers`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                      className: "min-h-9 cursor-pointer text-xs",
+                    })}
+                  >
+                    <FileCheck2 data-icon="inline-start" aria-hidden="true" />
+                    PDF Đáp án
+                  </a>
+                </>
+              ) : null}
               {parsedWriting?.success && parsedWriting.data.grading ? (
                 <a
                   href={`/api/submissions/${submission.id}/writing-pdf`}
@@ -420,6 +453,43 @@ export function SubmissionDetailDialog({
                     </Button>
                   </div>
                   <Textarea rows={3} readOnly value={pairString} className="text-xs font-mono" />
+                </div>
+              ) : null}
+
+              {parsedGrammar.data.practiceSet &&
+              parsedGrammar.data.practiceSet.questions.length > 0 ? (
+                <div className="flex flex-col gap-2 rounded-lg border bg-muted/25 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-foreground">
+                      Bộ bài tập ngữ pháp tự động từ Writing (
+                      {parsedGrammar.data.practiceSet.structures.length} cấu trúc ·{" "}
+                      {parsedGrammar.data.practiceSet.questions.length} câu bài tập — 2 file
+                      PDF: Đề bài &amp; Đáp án)
+                    </p>
+                  </div>
+                  {parsedGrammar.data.practiceSet.structures.length > 0 ? (
+                    <ul className="flex flex-col gap-1.5 text-xs">
+                      {parsedGrammar.data.practiceSet.structures.map((rule, idx) => (
+                        <li
+                          key={idx}
+                          className="rounded-md border bg-card px-2.5 py-2"
+                        >
+                          <p className="font-semibold text-foreground" translate="no">
+                            {idx + 1}. {rule.ruleTitleEn}
+                          </p>
+                          <p className="font-mono text-[11px] font-medium text-primary" translate="no">
+                            {rule.correctFormula}
+                          </p>
+                          <p className="mt-0.5 text-muted-foreground">
+                            {rule.explanationVi} —{" "}
+                            <span className="italic text-foreground" translate="no">
+                              {rule.exampleEn}
+                            </span>
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
                 </div>
               ) : null}
             </div>

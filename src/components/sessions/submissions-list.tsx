@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ExternalLink,
+  FileCheck2,
   FileDown,
   MessageSquareText,
   RefreshCw,
@@ -55,7 +56,11 @@ function getSectionMetricBadge(sub: SubmissionRow): string | null {
   }
   if (sub.section_kind === "grammar") {
     const p = grammarSectionAnalysisSchema.safeParse(sub.ai_analysis);
-    return p.success ? `${p.data.items.length} mục` : null;
+    if (!p.success) return null;
+    const questionCount = p.data.practiceSet?.questions.length ?? 0;
+    return questionCount > 0
+      ? `${p.data.items.length} mục · ${questionCount} câu BT`
+      : `${p.data.items.length} mục`;
   }
   if (sub.section_kind === "writing") {
     const p = writingSectionAnalysisSchema.safeParse(sub.ai_analysis);
@@ -82,6 +87,16 @@ function hasWritingGrading(sub: SubmissionRow): boolean {
   if (sub.section_kind !== "writing" || !sub.ai_analysis) return false;
   const parsed = writingSectionAnalysisSchema.safeParse(sub.ai_analysis);
   return parsed.success && parsed.data.grading !== null;
+}
+
+function hasGrammarPracticeSet(sub: SubmissionRow): boolean {
+  if (sub.section_kind !== "grammar" || !sub.ai_analysis) return false;
+  const parsed = grammarSectionAnalysisSchema.safeParse(sub.ai_analysis);
+  return (
+    parsed.success &&
+    Boolean(parsed.data.practiceSet) &&
+    (parsed.data.practiceSet?.questions.length ?? 0) > 0
+  );
 }
 
 export function SubmissionsList({
@@ -207,7 +222,9 @@ export function SubmissionsList({
                               Trang: {sub.page_numbers.join(", ")}
                             </p>
                           ) : null}
-                          {canReanalyzeSubmission(sub) || hasWritingGrading(sub) ? (
+                          {canReanalyzeSubmission(sub) ||
+                          hasWritingGrading(sub) ||
+                          hasGrammarPracticeSet(sub) ? (
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                               {canReanalyzeSubmission(sub) ? (
                                 <Button
@@ -246,6 +263,44 @@ export function SubmissionsList({
                                   />
                                   Xuất PDF A4
                                 </a>
+                              ) : null}
+                              {hasGrammarPracticeSet(sub) ? (
+                                <>
+                                  <a
+                                    href={`/api/submissions/${sub.id}/grammar-pdf?type=exercises`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={buttonVariants({
+                                      variant: "outline",
+                                      size: "sm",
+                                      className:
+                                        "h-8 min-h-8 cursor-pointer px-2.5 text-xs",
+                                    })}
+                                  >
+                                    <FileDown
+                                      data-icon="inline-start"
+                                      aria-hidden="true"
+                                    />
+                                    PDF Đề bài
+                                  </a>
+                                  <a
+                                    href={`/api/submissions/${sub.id}/grammar-pdf?type=answers`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={buttonVariants({
+                                      variant: "outline",
+                                      size: "sm",
+                                      className:
+                                        "h-8 min-h-8 cursor-pointer px-2.5 text-xs",
+                                    })}
+                                  >
+                                    <FileCheck2
+                                      data-icon="inline-start"
+                                      aria-hidden="true"
+                                    />
+                                    PDF Đáp án
+                                  </a>
+                                </>
                               ) : null}
                             </div>
                           ) : null}
