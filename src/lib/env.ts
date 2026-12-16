@@ -23,7 +23,16 @@ export function isAuthConfigured(): boolean {
   return Boolean(isSupabaseConfigured() && getOwnerEmail());
 }
 
-export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
+
+export type GeminiThinkingLevel =
+  | "minimal"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh";
+
+export const DEFAULT_GEMINI_THINKING_LEVEL: GeminiThinkingLevel = "high";
 
 export function normalizeGeminiModelId(raw: string): string {
   return raw.trim().replace(/^models\//i, "");
@@ -39,6 +48,20 @@ export function getGeminiModel(): string {
   if (!raw) return DEFAULT_GEMINI_MODEL;
   const normalized = normalizeGeminiModelId(raw);
   return normalized.length > 0 ? normalized : DEFAULT_GEMINI_MODEL;
+}
+
+export function getGeminiThinkingLevel(): GeminiThinkingLevel {
+  const raw = process.env.GEMINI_THINKING_LEVEL?.trim().toLowerCase();
+  if (
+    raw === "minimal" ||
+    raw === "low" ||
+    raw === "medium" ||
+    raw === "high" ||
+    raw === "xhigh"
+  ) {
+    return raw;
+  }
+  return DEFAULT_GEMINI_THINKING_LEVEL;
 }
 
 export function isGeminiConfigured(): boolean {

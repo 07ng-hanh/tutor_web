@@ -1,23 +1,32 @@
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import {
+  createGoogleGenerativeAI,
+  type GoogleLanguageModelOptions,
+} from "@ai-sdk/google";
 import { generateText, Output, type UserModelMessage } from "ai";
 import type { z } from "zod";
 import {
   DEFAULT_GEMINI_MODEL,
   getGeminiApiKey,
   getGeminiModel,
+  getGeminiThinkingLevel,
   normalizeGeminiModelId,
 } from "@/lib/env";
 
 const FALLBACK_GEMINI_MODELS = [
-  DEFAULT_GEMINI_MODEL,
-  "gemini-2.5-flash-lite",
-  "gemini-2.0-flash",
+  "gemini-4-hydrogen",
+  "gemini-4-carbon",
+  "gemini-3.5-flash",
+  "gemini-3.5-flash-lite",
 ] as const;
 
 function isModelUnavailableError(message: string): boolean {
   return /no longer available|not found|is not supported|deprecated|unknown model|invalid model/i.test(
     message
   );
+}
+
+function isThinkingConfigError(message: string): boolean {
+  return /thinking[_ ]?(config|level|budget)/i.test(message);
 }
 
 function extractSuggestedModel(
@@ -62,8 +71,9 @@ function formatGeminiError(err: unknown, triedModels: string[]): Error {
 }
 
 /**
- * Gọi Gemini structured output với chuẩn hóa tên model và tự động chuyển sang
- * model mới (mặc định gemini-3.5-flash-lite) nếu GEMINI_MODEL cũ bị Google ngưng hỗ trợ.
+ * Gọi Gemini structured output với mức thinking cao (mặc định gemini-4-hydrogen,
+ * thinkingLevel: "high") và tự động fallback sang gemini-4-carbon / các model mới
+ * nếu model cấu hình không khả dụng.
  */
 export async function runGeminiStructuredOutput<T extends z.ZodType>({
   instructions,
@@ -82,41 +92,74 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
   }
 
   const google = createGoogleGenerativeAI({ apiKey });
+  const thinkingLevel = getGeminiThinkingLevel();
   const queue: string[] = [normalizeGeminiModelId(getGeminiModel())];
   const tried = new Set<string>();
   let lastError: unknown = null;
+
+  const enqueueFallbacks = (errorMessage: string, failedModel: string) => {
+    const suggested = extractSuggestedModel(errorMessage, failedModel);
+    if (suggested && !tried.has(suggested) && !queue.includes(suggested)) {
+      queue.unshift(suggested);
+    }
+
+    for (const fallback of FALLBACK_GEMINI_MODELS) {
+      if (!tried.has(fallback) && !queue.includes(fallback)) {
+        queue.push(fallback);
+      }
+    }
+  };
 
   while (queue.length > 0) {
     const modelId = queue.shift();
     if (!modelId || tried.has(modelId)) continue;
     tried.add(modelId);
 
-    try {
-      const { output } = await generateText({
+    const callModel = (withThinkingConfig: boolean) =>
+      generateText({
         model: google(modelId),
         instructions,
         messages,
         output: Output.object({ schema }),
+        ...(withThinkingConfig
+          ? {
+              providerOptions: {
+                google: {
+                  thinkingConfig: { thinkingLevel },
+                } satisfies GoogleLanguageModelOptions,
+              },
+            }
+          : {}),
       });
 
+    try {
+      const { output } = await callModel(true);
       return { output: schema.parse(output), modelUsed: modelId };
     } catch (err) {
-      lastError = err;
       const msg = err instanceof Error ? err.message : String(err);
+
+      if (isThinkingConfigError(msg)) {
+        try {
+          const { output } = await callModel(false);
+          return { output: schema.parse(output), modelUsed: modelId };
+        } catch (retryErr) {
+          lastError = retryErr;
+          const retryMsg =
+            retryErr instanceof Error ? retryErr.message : String(retryErr);
+          if (!isModelUnavailableError(retryMsg)) {
+            throw formatGeminiError(retryErr, Array.from(tried));
+          }
+          enqueueFallbacks(retryMsg, modelId);
+          continue;
+        }
+      }
+
+      lastError = err;
       if (!isModelUnavailableError(msg)) {
         throw formatGeminiError(err, Array.from(tried));
       }
 
-      const suggested = extractSuggestedModel(msg, modelId);
-      if (suggested && !tried.has(suggested) && !queue.includes(suggested)) {
-        queue.unshift(suggested);
-      }
-
-      for (const fallback of FALLBACK_GEMINI_MODELS) {
-        if (!tried.has(fallback) && !queue.includes(fallback)) {
-          queue.push(fallback);
-        }
-      }
+      enqueueFallbacks(msg, modelId);
     }
   }
 
