@@ -64,8 +64,28 @@ export function getGeminiThinkingLevel(): GeminiThinkingLevel {
   return DEFAULT_GEMINI_THINKING_LEVEL;
 }
 
+export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
+
+export function getDeepSeekApiKey(): string | null {
+  const key = process.env.DEEPSEEK_API_KEY?.trim();
+  return key && key.length > 0 ? key : null;
+}
+
+export function getDeepSeekModel(): string {
+  const raw = process.env.DEEPSEEK_MODEL?.trim();
+  return raw && raw.length > 0 ? raw : DEFAULT_DEEPSEEK_MODEL;
+}
+
+export function isDeepSeekConfigured(): boolean {
+  return Boolean(getDeepSeekApiKey());
+}
+
+export function isAiConfigured(): boolean {
+  return Boolean(getGeminiApiKey() || getDeepSeekApiKey());
+}
+
 export function isGeminiConfigured(): boolean {
-  return Boolean(getGeminiApiKey());
+  return isAiConfigured();
 }
 
 export function getEnvConfigStatus(): {
@@ -74,6 +94,7 @@ export function getEnvConfigStatus(): {
   hasOwnerEmail: boolean;
   hasGeminiApiKey: boolean;
   hasGeminiModel: boolean;
+  hasDeepSeekApiKey: boolean;
 } {
   return {
     hasSupabaseUrl: Boolean(getSupabaseUrl()),
@@ -81,5 +102,6 @@ export function getEnvConfigStatus(): {
     hasOwnerEmail: Boolean(getOwnerEmail()),
     hasGeminiApiKey: Boolean(getGeminiApiKey()),
     hasGeminiModel: Boolean(process.env.GEMINI_MODEL?.trim()),
+    hasDeepSeekApiKey: Boolean(getDeepSeekApiKey()),
   };
 }

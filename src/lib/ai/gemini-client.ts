@@ -11,8 +11,10 @@ import {
   type UserModelMessage,
 } from "ai";
 import type { z } from "zod";
+import { runDeepSeekStructuredOutput } from "@/lib/ai/deepseek-client";
 import {
   DEFAULT_GEMINI_MODEL,
+  getDeepSeekApiKey,
   getGeminiApiKey,
   getGeminiModel,
   getGeminiThinkingLevel,
@@ -35,8 +37,8 @@ const WAVE2_RECOVERY_MODELS = [
 ] as const;
 
 const COOLDOWN_MS = 90_000;
-const ATTEMPT_TIMEOUT_MS = 35_000;
-const WAVE2_BUDGET_MS = 45_000;
+const ATTEMPT_TIMEOUT_MS = 25_000;
+const WAVE2_BUDGET_MS = 35_000;
 
 /** Lưu thời điểm hết cooldown trong bộ nhớ để các bước nối tiếp né model đang 503/quá tải. */
 const modelCooldownUntil = new Map<string, number>();
@@ -240,11 +242,39 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
   schema: T;
 }): Promise<{ output: z.infer<T>; modelUsed: string }> {
   const apiKey = getGeminiApiKey();
+  const hasDeepSeek = Boolean(getDeepSeekApiKey());
+
   if (!apiKey) {
+    if (hasDeepSeek) {
+      return runDeepSeekStructuredOutput({ instructions, messages, schema });
+    }
     throw new Error(
-      "Thiếu biến môi trường GOOGLE_GENERATIVE_AI_API_KEY trong Vercel hoặc .env.local."
+      "Thiếu biến môi trường GOOGLE_GENERATIVE_AI_API_KEY (hoặc DEEPSEEK_API_KEY) trong Vercel hoặc .env.local."
     );
   }
+
+  const fallbackOrThrow = async (
+    geminiErr: Error
+  ): Promise<{ output: z.infer<T>; modelUsed: string }> => {
+    if (!getDeepSeekApiKey()) {
+      throw geminiErr;
+    }
+    try {
+      return await runDeepSeekStructuredOutput({
+        instructions,
+        messages,
+        schema,
+      });
+    } catch (deepSeekErr) {
+      const dsMsg =
+        deepSeekErr instanceof Error
+          ? deepSeekErr.message
+          : String(deepSeekErr);
+      throw new Error(
+        `${geminiErr.message} | Đã tự động chuyển sang DeepSeek nhưng cũng chưa xử lý được: ${dsMsg}`
+      );
+    }
+  };
 
   const google = createGoogleGenerativeAI({ apiKey });
   const thinkingLevel = getGeminiThinkingLevel();
@@ -253,6 +283,7 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
   const tried = new Set<string>();
   let lastError: unknown = null;
   let hadTransientError = false;
+  let fatalGeminiError: Error | null = null;
 
   const invokeModel = async (
     modelId: string,
@@ -311,7 +342,8 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
       const details = extractErrorDetails(err);
 
       if (isAuthError(details.message, details.statusCode)) {
-        throw formatGeminiError(err, Array.from(tried));
+        fatalGeminiError = formatGeminiError(err, Array.from(tried));
+        break;
       }
 
       const isTransient = isHighDemandOrTransientError(
@@ -329,7 +361,8 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
       }
 
       if (!isTransient && !isUnavailable && !details.isNoObjectError) {
-        throw formatGeminiError(err, Array.from(tried));
+        fatalGeminiError = formatGeminiError(err, Array.from(tried));
+        break;
       }
 
       if (isUnavailable) {
@@ -339,6 +372,10 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
         }
       }
     }
+  }
+
+  if (fatalGeminiError) {
+    return fallbackOrThrow(fatalGeminiError);
   }
 
   // Wave-2 recovery: nếu toàn bộ chuỗi model vừa gặp spike quá tải/503 tạm thời
@@ -359,11 +396,13 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
         lastError = recoveryErr;
         const details = extractErrorDetails(recoveryErr);
         if (isAuthError(details.message, details.statusCode)) {
-          throw formatGeminiError(recoveryErr, Array.from(tried));
+          return fallbackOrThrow(
+            formatGeminiError(recoveryErr, Array.from(tried))
+          );
         }
       }
     }
   }
 
-  throw formatGeminiError(lastError, Array.from(tried));
+  return fallbackOrThrow(formatGeminiError(lastError, Array.from(tried)));
 }
