@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { generateErrorDrillWithAi } from "@/lib/ai/stage5-ai";
 import { getTodayIsoDateVN, shiftIsoDate } from "@/lib/date-utils";
 import {
-  aeasMetricsSchema,
+  b1PrelimMetricsSchema,
   eslMetricsSchema,
 } from "@/lib/schemas/assessment";
 import {
@@ -219,7 +219,7 @@ export async function deleteErrorItemAction(
 
 /**
  * Quét các Assessment đã duyệt (Approved) để nạp các lỗi lặp (Grammar, Pronunciation,
- * Vocabulary yếu, dạng bài AEAS yếu) vào Ngân hàng lỗi mà không tạo trùng.
+ * Vocabulary yếu, dạng bài B1 Preliminary yếu) vào Ngân hàng lỗi mà không tạo trùng.
  */
 export async function syncErrorsFromApprovedAssessmentsAction(
   studentId: string
@@ -317,10 +317,10 @@ export async function syncErrorsFromApprovedAssessmentsAction(
         }
       }
 
-      const aeasParsed = aeasMetricsSchema.safeParse(assessment.metrics);
-      if (aeasParsed.success) {
-        for (const p of aeasParsed.data.questionTypes.weakTypes) {
-          pushCandidate(assessment, "aeas", p);
+      const b1Parsed = b1PrelimMetricsSchema.safeParse(assessment.metrics);
+      if (b1Parsed.success) {
+        for (const p of b1Parsed.data.questionTypes.weakTypes) {
+          pushCandidate(assessment, "b1_prelim", p);
         }
       }
     }

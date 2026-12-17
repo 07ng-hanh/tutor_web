@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, Save } from "lucide-react";
 import { saveIntakeAssessmentAction } from "@/app/actions/intake";
 import { AdjustmentSuggestionsCard } from "@/components/intake/adjustment-suggestions-card";
-import { AeasMetricsSection } from "@/components/intake/aeas-metrics-section";
+import { B1PrelimMetricsSection } from "@/components/intake/b1-prelim-metrics-section";
 import { EslMetricsSection } from "@/components/intake/esl-metrics-section";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -20,9 +20,9 @@ import {
   type AdjustmentSuggestion,
 } from "@/lib/intake-suggestions";
 import {
-  createDefaultAeasMetrics,
+  createDefaultB1PrelimMetrics,
   createDefaultEslMetrics,
-  type AeasMetrics,
+  type B1PrelimMetrics,
   type EslMetrics,
 } from "@/lib/schemas/assessment";
 import type { PlanPhaseRow } from "@/lib/types/database";
@@ -35,9 +35,9 @@ interface IntakeFormProps {
   initialDurationMinutes: number;
   initialDeliveryMode: "offline" | "online";
   eslSubjectId?: string;
-  aeasSubjectId?: string;
+  b1SubjectId?: string;
   initialEslMetrics?: EslMetrics | null;
-  initialAeasMetrics?: AeasMetrics | null;
+  initialB1Metrics?: B1PrelimMetrics | null;
   initialSummary?: string;
   phases: PlanPhaseRow[];
 }
@@ -50,9 +50,9 @@ export function IntakeForm({
   initialDurationMinutes,
   initialDeliveryMode,
   eslSubjectId,
-  aeasSubjectId,
+  b1SubjectId,
   initialEslMetrics,
-  initialAeasMetrics,
+  initialB1Metrics,
   initialSummary = "",
   phases,
 }: IntakeFormProps) {
@@ -68,13 +68,13 @@ export function IntakeForm({
   );
 
   const [includeEsl, setIncludeEsl] = useState(Boolean(eslSubjectId));
-  const [includeAeas, setIncludeAeas] = useState(Boolean(aeasSubjectId));
+  const [includeB1, setIncludeB1] = useState(Boolean(b1SubjectId));
 
   const [eslMetrics, setEslMetrics] = useState<EslMetrics>(
     initialEslMetrics ?? createDefaultEslMetrics()
   );
-  const [aeasMetrics, setAeasMetrics] = useState<AeasMetrics>(
-    initialAeasMetrics ?? createDefaultAeasMetrics()
+  const [b1Metrics, setB1Metrics] = useState<B1PrelimMetrics>(
+    initialB1Metrics ?? createDefaultB1PrelimMetrics()
   );
   const [summary, setSummary] = useState(initialSummary);
 
@@ -83,8 +83,8 @@ export function IntakeForm({
   const [savedSuggestions, setSavedSuggestions] = useState<
     AdjustmentSuggestion[] | null
   >(() =>
-    initialEslMetrics || initialAeasMetrics
-      ? buildIntakeSuggestions(initialEslMetrics, initialAeasMetrics)
+    initialEslMetrics || initialB1Metrics
+      ? buildIntakeSuggestions(initialEslMetrics, initialB1Metrics)
       : null
   );
 
@@ -113,9 +113,9 @@ export function IntakeForm({
         durationMinutes,
         deliveryMode,
         eslSubjectId: includeEsl ? eslSubjectId : undefined,
-        aeasSubjectId: includeAeas ? aeasSubjectId : undefined,
+        b1SubjectId: includeB1 ? b1SubjectId : undefined,
         eslMetrics: includeEsl ? eslMetrics : undefined,
-        aeasMetrics: includeAeas ? aeasMetrics : undefined,
+        b1Metrics: includeB1 ? b1Metrics : undefined,
         summary,
       });
 
@@ -203,13 +203,15 @@ export function IntakeForm({
               </label>
             ) : null}
 
-            {aeasSubjectId ? (
+            {b1SubjectId ? (
               <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium">
                 <Checkbox
-                  checked={includeAeas}
-                  onCheckedChange={(checked) => setIncludeAeas(Boolean(checked))}
+                  checked={includeB1}
+                  onCheckedChange={(checked) => setIncludeB1(Boolean(checked))}
                 />
-                <span>Đánh giá môn <span translate="no">AEAS</span></span>
+                <span>
+                  Đánh giá môn <span translate="no">B1 Preliminary</span>
+                </span>
               </label>
             ) : null}
           </div>
@@ -220,8 +222,8 @@ export function IntakeForm({
         <EslMetricsSection value={eslMetrics} onChange={setEslMetrics} />
       ) : null}
 
-      {includeAeas && aeasSubjectId ? (
-        <AeasMetricsSection value={aeasMetrics} onChange={setAeasMetrics} />
+      {includeB1 && b1SubjectId ? (
+        <B1PrelimMetricsSection value={b1Metrics} onChange={setB1Metrics} />
       ) : null}
 
       <Card>
@@ -261,7 +263,7 @@ export function IntakeForm({
             <Button
               type="submit"
               size="lg"
-              disabled={isPending || (!includeEsl && !includeAeas)}
+              disabled={isPending || (!includeEsl && !includeB1)}
               className="min-h-11 w-full cursor-pointer sm:w-auto"
             >
               <Save data-icon="inline-start" aria-hidden="true" />

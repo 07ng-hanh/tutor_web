@@ -26,8 +26,8 @@ const FIELD_LABELS: Record<string, string> = {
   confidence: "Confidence",
   schoolTextbook: "School textbook",
   learningStyle: "Learning style",
-  questionTypes: "AEAS question types",
-  scoreBySection: "Score by section",
+  questionTypes: "B1 Preliminary question types",
+  scoreBySection: "Score by section (R/L/S + Writing)",
 };
 
 export function EvidenceTable({

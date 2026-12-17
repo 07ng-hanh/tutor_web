@@ -4,9 +4,15 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { IntakeForm } from "@/components/intake/intake-form";
+import { isB1PrelimSubjectCode } from "@/lib/ai/generate-feedback";
 import { getTodayIsoDateVN } from "@/lib/date-utils";
 import { fetchStudentDetailData } from "@/lib/queries/tutor-data";
-import type { AeasMetrics, EslMetrics } from "@/lib/schemas/assessment";
+import {
+  b1PrelimMetricsSchema,
+  eslMetricsSchema,
+  type B1PrelimMetrics,
+  type EslMetrics,
+} from "@/lib/schemas/assessment";
 import { requireOwner } from "@/lib/supabase/auth";
 
 async function IntakePageContent({
@@ -23,19 +29,30 @@ async function IntakePageContent({
   }
 
   const { student, subjects, phases, sessions, assessments } = detail;
-  const eslSubject = subjects.find((s) => s.code === "ESL");
-  const aeasSubject = subjects.find((s) => s.code === "AEAS");
+  const eslSubject = subjects.find((s) => s.code.toUpperCase() === "ESL");
+  const b1Subject = subjects.find((s) => isB1PrelimSubjectCode(s.code));
 
   const intakeSession = sessions.find((s) => s.session_type === "intake");
   const eslIntake = eslSubject
     ? assessments.find((a) => a.subject_id === eslSubject.id && a.is_intake)
     : undefined;
-  const aeasIntake = aeasSubject
-    ? assessments.find((a) => a.subject_id === aeasSubject.id && a.is_intake)
+  const b1Intake = b1Subject
+    ? assessments.find((a) => a.subject_id === b1Subject.id && a.is_intake)
     : undefined;
 
+  const parsedEsl = eslIntake
+    ? eslMetricsSchema.safeParse(eslIntake.metrics)
+    : null;
+  const parsedB1 = b1Intake
+    ? b1PrelimMetricsSchema.safeParse(b1Intake.metrics)
+    : null;
+  const initialEslMetrics: EslMetrics | null =
+    parsedEsl && parsedEsl.success ? parsedEsl.data : null;
+  const initialB1Metrics: B1PrelimMetrics | null =
+    parsedB1 && parsedB1.success ? parsedB1.data : null;
+
   const initialDate = intakeSession?.session_date ?? getTodayIsoDateVN();
-  const initialSummary = eslIntake?.summary ?? aeasIntake?.summary ?? "";
+  const initialSummary = eslIntake?.summary ?? b1Intake?.summary ?? "";
 
   return (
     <AppShell
@@ -57,8 +74,8 @@ async function IntakePageContent({
           </h1>
           <p className="text-sm text-muted-foreground">
             Nhập đủ tham số <span translate="no">ESL</span> và/hoặc{" "}
-            <span translate="no">AEAS</span> trong một lần. Sau khi lưu, hệ
-            thống tự sinh gợi ý điều chỉnh lộ trình.
+            <span translate="no">B1 Preliminary</span> trong một lần. Sau khi
+            lưu, hệ thống tự sinh gợi ý điều chỉnh lộ trình.
           </p>
         </div>
 
@@ -70,13 +87,9 @@ async function IntakePageContent({
           initialDurationMinutes={intakeSession?.duration_minutes ?? 120}
           initialDeliveryMode={intakeSession?.delivery_mode ?? "offline"}
           eslSubjectId={eslSubject?.id}
-          aeasSubjectId={aeasSubject?.id}
-          initialEslMetrics={
-            eslIntake ? (eslIntake.metrics as EslMetrics) : null
-          }
-          initialAeasMetrics={
-            aeasIntake ? (aeasIntake.metrics as AeasMetrics) : null
-          }
+          b1SubjectId={b1Subject?.id}
+          initialEslMetrics={initialEslMetrics}
+          initialB1Metrics={initialB1Metrics}
           initialSummary={initialSummary}
           phases={phases}
         />

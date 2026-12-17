@@ -8,7 +8,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { FULL_SESSION_1_NOTE_TEMPLATE } from "@/lib/session-agenda";
+import {
+  FULL_REGULAR_SESSION_NOTE_TEMPLATE,
+  FULL_SESSION_1_NOTE_TEMPLATE,
+} from "@/lib/session-agenda";
 import type { NoteRow } from "@/lib/types/database";
 
 function formatUpdatedVN(iso: string): string {
@@ -22,7 +25,7 @@ function formatUpdatedVN(iso: string): string {
 }
 
 /**
- * Trình soạn ghi chú chung duy nhất của 1 buổi học (ESL + AEAS dạy chung).
+ * Trình soạn ghi chú chung duy nhất của 1 buổi học (Ôn từ vựng · B1 Preliminary · Writing về nhà).
  * Dùng chung cho trang buổi học, chế độ 120 phút và tab Buổi học trong hồ sơ.
  * Parent nên đặt `key={note?.updated_at ?? "new"}` để đồng bộ lại sau khi lưu.
  */
@@ -55,6 +58,14 @@ export function SessionNoteEditor({
       prev.trim().length > 0
         ? `${prev.trim()}\n\n${FULL_SESSION_1_NOTE_TEMPLATE}`
         : FULL_SESSION_1_NOTE_TEMPLATE
+    );
+  }
+
+  function insertRegularSessionTemplate() {
+    setContent((prev) =>
+      prev.trim().length > 0
+        ? `${prev.trim()}\n\n${FULL_REGULAR_SESSION_NOTE_TEMPLATE}`
+        : FULL_REGULAR_SESSION_NOTE_TEMPLATE
     );
   }
 
@@ -106,25 +117,38 @@ export function SessionNoteEditor({
         <form onSubmit={handleSave} className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Label htmlFor={`session-note-${sessionId}`}>
-              Ghi chú chung cả buổi (ESL + AEAS)
+              Ghi chú chung cả buổi (Ôn từ vựng · B1 Reading/Listening/Speaking ·
+              Writing về nhà)
             </Label>
-            <Button
-              type="button"
-              variant={isIntakeSession ? "default" : "outline"}
-              size="sm"
-              onClick={insertSession1Template}
-              className="min-h-9 cursor-pointer text-xs"
-            >
-              <FileText data-icon="inline-start" aria-hidden="true" />
-              Chèn mẫu ghi chú Buổi 1 (Đầu vào)
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant={isIntakeSession ? "default" : "outline"}
+                size="sm"
+                onClick={insertSession1Template}
+                className="min-h-9 cursor-pointer text-xs"
+              >
+                <FileText data-icon="inline-start" aria-hidden="true" />
+                Chèn mẫu Buổi 1 (Đầu vào)
+              </Button>
+              <Button
+                type="button"
+                variant={!isIntakeSession ? "secondary" : "outline"}
+                size="sm"
+                onClick={insertRegularSessionTemplate}
+                className="min-h-9 cursor-pointer text-xs"
+              >
+                <FileText data-icon="inline-start" aria-hidden="true" />
+                Chèn mẫu buổi học B1
+              </Button>
+            </div>
           </div>
           <Textarea
             id={`session-note-${sessionId}`}
             rows={rows}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="Một ghi chú cho cả buổi: nghe/nói, câu em nói nguyên văn, lỗi lặp, từ vựng mới, kết quả AEAS…"
+            placeholder="Một ghi chú cho cả buổi: ôn từ vựng, B1 Reading/Listening/Speaking, lỗi lặp phát âm & ngữ pháp, Writing giao về nhà…"
             required
           />
           <div className="flex flex-wrap items-center gap-2">

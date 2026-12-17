@@ -43,8 +43,11 @@ const CATEGORY_LABELS: Record<ErrorItemCategory, string> = {
   grammar: "Grammar",
   vocab: "Vocabulary",
   pronunciation: "Pronunciation",
+  reading: "B1 Reading",
+  listening: "B1 Listening",
+  speaking: "B1 Speaking",
   writing: "Writing",
-  aeas: "AEAS",
+  b1_prelim: "B1 Preliminary",
   fluency: "Fluency",
 };
 
@@ -190,8 +193,9 @@ export function ErrorBankPanel({
                 Ngân hàng lỗi lặp ({errorItems.length})
               </CardTitle>
               <CardDescription>
-                Tổng hợp lỗi Grammar, Pronunciation, Vocabulary và AEAS hay lặp
-                để sinh bài luyện đích danh bằng AI.
+                Tổng hợp lỗi Grammar, Pronunciation, Vocabulary và B1
+                Preliminary (R/L/S + Writing) hay lặp để sinh bài luyện đích
+                danh bằng AI.
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">

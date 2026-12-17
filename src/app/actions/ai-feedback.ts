@@ -1,7 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { generateUnifiedSessionFeedback } from "@/lib/ai/generate-feedback";
+import {
+  generateUnifiedSessionFeedback,
+  isB1PrelimSubjectCode,
+} from "@/lib/ai/generate-feedback";
 import {
   discardSessionDraftsInputSchema,
   generateFeedbackInputSchema,
@@ -25,7 +28,7 @@ function revalidateFeedbackPaths(studentId: string, sessionId: string) {
 }
 
 /**
- * Sinh 1 bộ feedback nháp chung cho toàn bộ buổi học (gộp ESL + AEAS trong 1 lần gọi Gemini).
+ * Sinh 1 bộ feedback nháp chung cho toàn bộ buổi học (gộp ESL + B1 Preliminary trong 1 lần gọi AI).
  * Luôn lưu với status = 'draft' và approved_at = null (human-in-the-loop).
  */
 export async function generateSessionFeedbackDraftAction(
@@ -121,9 +124,9 @@ export async function generateSessionFeedbackDraftAction(
     });
 
     const upsertPayloads = targetSubjects.flatMap((subj) => {
-      const isAeas = subj.code.toUpperCase() === "AEAS";
-      const metrics = isAeas ? aiResult.aeasMetrics : aiResult.eslMetrics;
-      const evidence = isAeas ? aiResult.aeasEvidence : aiResult.eslEvidence;
+      const isB1 = isB1PrelimSubjectCode(subj.code);
+      const metrics = isB1 ? aiResult.b1Metrics : aiResult.eslMetrics;
+      const evidence = isB1 ? aiResult.b1Evidence : aiResult.eslEvidence;
       if (!metrics || !evidence) return [];
 
       return [
@@ -206,24 +209,24 @@ async function persistSessionFeedback(
     );
   }
 
-  if (input.aeasAssessmentId && input.aeasMetrics) {
-    const syncedAeasMetrics = input.eslMetrics
+  if (input.b1AssessmentId && input.b1Metrics) {
+    const syncedB1Metrics = input.eslMetrics
       ? {
-          ...input.aeasMetrics,
+          ...input.b1Metrics,
           learningStyle: input.eslMetrics.learningStyle,
         }
-      : input.aeasMetrics;
+      : input.b1Metrics;
 
     updates.push(
       supabase
         .from("assessments")
         .update({
-          metrics: syncedAeasMetrics,
+          metrics: syncedB1Metrics,
           summary: summaryVal,
           status: nextStatus,
           approved_at: approvedAt,
         })
-        .eq("id", input.aeasAssessmentId)
+        .eq("id", input.b1AssessmentId)
         .eq("session_id", input.sessionId)
         .eq("owner_id", userId)
     );

@@ -62,16 +62,16 @@ export const eslMetricsSchema = z.object({
 
 export type EslMetrics = z.infer<typeof eslMetricsSchema>;
 
-export const aeasSectionScoreSchema = z.object({
+export const b1PrelimSectionScoreSchema = z.object({
   section: z.string().trim().min(1),
   correct: z.number().int().min(0),
   total: z.number().int().min(1),
   durationMinutes: z.number().min(0).max(180).nullable(),
 });
 
-export type AeasSectionScore = z.infer<typeof aeasSectionScoreSchema>;
+export type B1PrelimSectionScore = z.infer<typeof b1PrelimSectionScoreSchema>;
 
-export const aeasMetricsSchema = z.object({
+export const b1PrelimMetricsSchema = z.object({
   learningStyle: z.object({
     preferredActivities: z.array(z.string().trim().min(1)),
     attentionSpanMinutes: z.number().int().min(5).max(180).nullable(),
@@ -81,10 +81,10 @@ export const aeasMetricsSchema = z.object({
     weakTypes: z.array(z.string().trim().min(1)),
     pacingNote: z.enum(["slow", "moderate", "fast"]),
   }),
-  scoreBySection: z.array(aeasSectionScoreSchema),
+  scoreBySection: z.array(b1PrelimSectionScoreSchema),
 });
 
-export type AeasMetrics = z.infer<typeof aeasMetricsSchema>;
+export type B1PrelimMetrics = z.infer<typeof b1PrelimMetricsSchema>;
 
 export const intakeSubmissionSchema = z
   .object({
@@ -96,12 +96,12 @@ export const intakeSubmissionSchema = z
     durationMinutes: z.number().int().min(15).max(300).default(120),
     deliveryMode: z.enum(["offline", "online"]).default("offline"),
     eslSubjectId: z.string().uuid().optional(),
-    aeasSubjectId: z.string().uuid().optional(),
+    b1SubjectId: z.string().uuid().optional(),
     eslMetrics: eslMetricsSchema.optional(),
-    aeasMetrics: aeasMetricsSchema.optional(),
+    b1Metrics: b1PrelimMetricsSchema.optional(),
     summary: z.string().trim().max(2000).optional(),
   })
-  .refine((data) => Boolean(data.eslSubjectId || data.aeasSubjectId), {
+  .refine((data) => Boolean(data.eslSubjectId || data.b1SubjectId), {
     message: "Cần chọn ít nhất một môn học để lưu đánh giá đầu vào.",
   });
 
@@ -146,10 +146,10 @@ export function createDefaultEslMetrics(): EslMetrics {
   };
 }
 
-export function createDefaultAeasMetrics(): AeasMetrics {
+export function createDefaultB1PrelimMetrics(): B1PrelimMetrics {
   return {
     learningStyle: {
-      preferredActivities: ["reading"],
+      preferredActivities: ["reading", "speaking"],
       attentionSpanMinutes: 25,
     },
     questionTypes: {
@@ -158,11 +158,11 @@ export function createDefaultAeasMetrics(): AeasMetrics {
       pacingNote: "moderate",
     },
     scoreBySection: [
-      { section: "Vocabulary", correct: 0, total: 20, durationMinutes: null },
-      { section: "Reading", correct: 0, total: 20, durationMinutes: null },
-      { section: "Writing", correct: 0, total: 10, durationMinutes: null },
-      { section: "Listening", correct: 0, total: 20, durationMinutes: null },
-      { section: "Speaking", correct: 0, total: 10, durationMinutes: null },
+      { section: "Reading (Parts 1–6)", correct: 0, total: 32, durationMinutes: 45 },
+      { section: "Listening (Parts 1–4)", correct: 0, total: 25, durationMinutes: 30 },
+      { section: "Speaking (Parts 1–4)", correct: 0, total: 30, durationMinutes: 12 },
+      { section: "Writing (Về nhà · Part 1/2)", correct: 0, total: 20, durationMinutes: null },
+      { section: "Vocabulary (Ôn buổi trước)", correct: 0, total: 20, durationMinutes: 15 },
     ],
   };
 }

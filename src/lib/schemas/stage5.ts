@@ -4,8 +4,11 @@ export const ERROR_CATEGORIES = [
   "grammar",
   "vocab",
   "pronunciation",
+  "reading",
+  "listening",
+  "speaking",
   "writing",
-  "aeas",
+  "b1_prelim",
   "fluency",
 ] as const;
 

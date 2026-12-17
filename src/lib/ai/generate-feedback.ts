@@ -2,16 +2,17 @@ import type { UserModelMessage } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { anonymizeStudentText } from "@/lib/ai/anonymize";
 import { runGeminiStructuredOutput } from "@/lib/ai/gemini-client";
+import { buildB1SessionRubricsSummary } from "@/lib/benchmarks/b1-prelim-rubrics";
 import {
-  aeasAiFeedbackSchema,
+  b1AiFeedbackSchema,
   combinedSessionAiFeedbackSchema,
   eslAiFeedbackSchema,
-  type AeasEvidence,
+  type B1Evidence,
   type CombinedEvidence,
   type EslEvidence,
   type OcrExtract,
 } from "@/lib/schemas/ai-feedback";
-import type { AeasMetrics, EslMetrics } from "@/lib/schemas/assessment";
+import type { B1PrelimMetrics, EslMetrics } from "@/lib/schemas/assessment";
 import {
   grammarSectionAnalysisSchema,
   vocabSectionAnalysisSchema,
@@ -30,17 +31,22 @@ const MAX_ATTACHMENTS = 5;
 
 export interface UnifiedSessionFeedbackResult {
   eslMetrics: EslMetrics | null;
-  aeasMetrics: AeasMetrics | null;
+  b1Metrics: B1PrelimMetrics | null;
   eslEvidence: {
     fields: EslEvidence | CombinedEvidence;
     ocrTranscripts: OcrExtract[];
   } | null;
-  aeasEvidence: {
-    fields: AeasEvidence | CombinedEvidence;
+  b1Evidence: {
+    fields: B1Evidence | CombinedEvidence;
     ocrTranscripts: OcrExtract[];
   } | null;
   summary: string;
   modelUsed: string;
+}
+
+export function isB1PrelimSubjectCode(code: string): boolean {
+  const upper = code.toUpperCase();
+  return upper === "B1_PRELIM" || upper === "AEAS";
 }
 
 export async function generateUnifiedSessionFeedback({
@@ -58,10 +64,11 @@ export async function generateUnifiedSessionFeedback({
   notes: NoteRow[];
   submissions: SubmissionRow[];
 }): Promise<UnifiedSessionFeedbackResult> {
-  const hasAeas = subjects.some((s) => s.code.toUpperCase() === "AEAS");
-  const hasNonAeas = subjects.some((s) => s.code.toUpperCase() !== "AEAS");
+  const hasB1Prelim = subjects.some((s) => isB1PrelimSubjectCode(s.code));
+  const hasEslOrOther = subjects.some((s) => !isB1PrelimSubjectCode(s.code));
   const subjectListText =
-    subjects.map((s) => `${s.code} (${s.name})`).join(" + ") || "ESL + AEAS";
+    subjects.map((s) => `${s.code} (${s.name})`).join(" + ") ||
+    "ESL + B1 Preliminary";
 
   // 1. Anonymize shared session note(s) and text submissions (replace full_name with student_code)
   const anonymizedNotes = notes.map((n, index) => ({
@@ -236,15 +243,18 @@ export async function generateUnifiedSessionFeedback({
   ].join("\n");
 
   const instructions = [
-    "Bạn là trợ lý chuyên môn ESL & AEAS cho một giáo viên dạy 1-1.",
-    "Trong mỗi buổi học, giáo viên dạy gộp chung ESL và AEAS trên một ghi chú chung duy nhất và có kết quả chấm từng phần bài làm (Từ vựng, Ngữ pháp, Writing) kèm nhận xét.",
-    "Nhiệm vụ: ĐỌC KỸ cả ghi chú chung của buổi học LẪN toàn bộ kết quả chấm bài / nhận xét của từng phần (Từ vựng, Ngữ pháp, Writing), bài làm text và ảnh/PDF đính kèm (nếu có) để điền trọn bộ JSON đánh giá chung cho cả buổi học.",
+    "Bạn là trợ lý chuyên môn ESL & Cambridge B1 Preliminary (PET) cho một giáo viên dạy 1-1.",
+    "Cấu trúc buổi học tập trung vào: (1) Ôn từ vựng buổi trước, (2) Luyện đề B1 Preliminary trên lớp gồm Reading, Listening, Speaking, và (3) Giao & chữa bài Writing về nhà — tất cả được ghi nhận trên một ghi chú chung duy nhất kèm các bài làm đã chấm (Từ vựng, Ngữ pháp, Writing).",
+    "Nhiệm vụ: ĐỌC KỸ cả ghi chú chung buổi học LẪN toàn bộ kết quả chấm bài / nhận xét từng phần, bài làm text và ảnh/PDF đính kèm (nếu có) để điền trọn bộ JSON đánh giá theo đúng tham số trong `benchmark/parameter/B1 Prelim/*.json` dưới đây.",
+    "",
+    buildB1SessionRubricsSummary(),
+    "",
     "QUY TẮC BẮT BUỘC:",
-    "1. Ngôn ngữ giải thích/tóm tắt bằng tiếng Việt rõ ràng; giữ nguyên tiếng Anh cho thuật ngữ chuyên môn, từ vựng, cấu trúc ngữ pháp, câu ví dụ và trích dẫn gốc từ bài viết của học sinh.",
+    "1. Ngôn ngữ giải thích/tóm tắt bằng tiếng Việt rõ ràng; giữ nguyên tiếng Anh cho thuật ngữ chuyên môn, từ vựng, cấu trúc ngữ pháp, câu ví dụ và trích dẫn gốc từ bài làm/câu nói của học sinh.",
     `2. Tuyệt đối chỉ gọi học sinh bằng mã ${student.student_code}, không suy đoán hay dùng tên thật.`,
-    "3. Mọi field trong `evidence` PHẢI kèm trích dẫn nguyên văn (`quote`) và nguồn (`source`, ví dụ: 'Ghi chú buổi học' hoặc 'OCR ảnh bài viết #1'). Nếu ghi chú và bài làm không đề cập field nào, đặt quote là 'Chưa có dữ liệu trực tiếp trong buổi này' và không bịa số liệu.",
+    "3. Mọi field trong `evidence` PHẢI kèm trích dẫn nguyên văn (`quote`) và nguồn (`source`, ví dụ: 'Ghi chú buổi học' hoặc 'OCR bài viết #1'). Nếu ghi chú và bài làm không đề cập field nào, đặt quote là 'Chưa có dữ liệu trực tiếp trong buổi này' và không tự bịa điểm.",
     "4. Với `ocrTranscripts`, chép trung thực chữ viết tay/text đọc được từ từng ảnh/PDF đính kèm.",
-    "5. Viết 1 đoạn `summary` tiếng Việt tổng hợp chung cho cả buổi (bao quát cả tiến độ ESL lẫn luyện đề AEAS nếu có).",
+    "5. Viết 1 đoạn `summary` tiếng Việt tổng hợp chung cho cả buổi (bao quát ôn từ vựng, kết quả B1 Reading/Listening/Speaking trên lớp và nhận xét Writing về nhà nếu có).",
   ].join("\n");
 
   const userContent: UserModelMessage["content"] = [
@@ -263,16 +273,16 @@ export async function generateUnifiedSessionFeedback({
     },
   ];
 
-  // Combined ESL + AEAS session in ONE single Gemini call
-  if (hasNonAeas && hasAeas) {
+  // Combined ESL + B1 Preliminary session in ONE single AI call
+  if (hasEslOrOther && hasB1Prelim) {
     const { output, modelUsed } = await runGeminiStructuredOutput({
       instructions,
       messages,
       schema: combinedSessionAiFeedbackSchema,
     });
 
-    const syncedAeasMetrics: AeasMetrics = {
-      ...output.aeasMetrics,
+    const syncedB1Metrics: B1PrelimMetrics = {
+      ...output.b1Metrics,
       learningStyle: output.eslMetrics.learningStyle,
     };
 
@@ -293,7 +303,7 @@ export async function generateUnifiedSessionFeedback({
       learningStyle: output.evidence.learningStyle,
     };
 
-    const aeasEvidenceFields: AeasEvidence = {
+    const b1EvidenceFields: B1Evidence = {
       learningStyle: output.evidence.learningStyle,
       questionTypes: output.evidence.questionTypes,
       scoreBySection: output.evidence.scoreBySection,
@@ -301,13 +311,13 @@ export async function generateUnifiedSessionFeedback({
 
     return {
       eslMetrics: output.eslMetrics,
-      aeasMetrics: syncedAeasMetrics,
+      b1Metrics: syncedB1Metrics,
       eslEvidence: {
         fields: eslEvidenceFields,
         ocrTranscripts: output.ocrTranscripts,
       },
-      aeasEvidence: {
-        fields: aeasEvidenceFields,
+      b1Evidence: {
+        fields: b1EvidenceFields,
         ocrTranscripts: output.ocrTranscripts,
       },
       summary: sharedSummary,
@@ -315,19 +325,19 @@ export async function generateUnifiedSessionFeedback({
     };
   }
 
-  // AEAS-only student/session
-  if (hasAeas) {
+  // B1 Preliminary-only student/session
+  if (hasB1Prelim) {
     const { output, modelUsed } = await runGeminiStructuredOutput({
       instructions,
       messages,
-      schema: aeasAiFeedbackSchema,
+      schema: b1AiFeedbackSchema,
     });
 
     return {
       eslMetrics: null,
-      aeasMetrics: output.metrics,
+      b1Metrics: output.metrics,
       eslEvidence: null,
-      aeasEvidence: {
+      b1Evidence: {
         fields: output.evidence,
         ocrTranscripts: output.ocrTranscripts,
       },
@@ -349,12 +359,12 @@ export async function generateUnifiedSessionFeedback({
 
   return {
     eslMetrics: output.metrics,
-    aeasMetrics: null,
+    b1Metrics: null,
     eslEvidence: {
       fields: output.evidence,
       ocrTranscripts: output.ocrTranscripts,
     },
-    aeasEvidence: null,
+    b1Evidence: null,
     summary: anonymizeStudentText(
       output.summary,
       student.full_name,

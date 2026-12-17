@@ -12,7 +12,7 @@ export const expectedMetricsSchema = z.object({
     .optional(),
   vocabQuizTarget: z.number().min(0).max(100).nullable().optional(),
   confidenceTarget: z.number().int().min(1).max(5).nullable().optional(),
-  aeasAccuracyTarget: z.number().min(0).max(100).nullable().optional(),
+  b1AccuracyTarget: z.number().min(0).max(100).nullable().optional(),
 });
 
 export type ExpectedMetrics = z.infer<typeof expectedMetricsSchema>;
@@ -109,7 +109,7 @@ export function getDefaultExpectedMetricsForPhase(
     };
   }
 
-  if (code === "AEAS") {
+  if (code === "B1_PRELIM" || code === "AEAS") {
     const accuracyByPhase: Record<number, number> = {
       1: 55,
       2: 62,
@@ -118,7 +118,7 @@ export function getDefaultExpectedMetricsForPhase(
       5: 80,
     };
     return {
-      aeasAccuracyTarget: accuracyByPhase[phaseNumber] ?? 75,
+      b1AccuracyTarget: accuracyByPhase[phaseNumber] ?? 75,
     };
   }
 
@@ -130,7 +130,14 @@ export function resolveExpectedMetrics(
   subjectCode: string,
   phaseNumber: number
 ): ExpectedMetrics {
-  const parsed = expectedMetricsSchema.safeParse(rawMetrics ?? {});
+  const normalizedRaw: Record<string, unknown> = { ...(rawMetrics ?? {}) };
+  if (
+    normalizedRaw.b1AccuracyTarget === undefined &&
+    normalizedRaw.aeasAccuracyTarget !== undefined
+  ) {
+    normalizedRaw.b1AccuracyTarget = normalizedRaw.aeasAccuracyTarget;
+  }
+  const parsed = expectedMetricsSchema.safeParse(normalizedRaw);
   const defaults = getDefaultExpectedMetricsForPhase(subjectCode, phaseNumber);
   if (!parsed.success) return defaults;
 
@@ -139,7 +146,7 @@ export function resolveExpectedMetrics(
     Boolean(data.levels) ||
     data.vocabQuizTarget !== undefined ||
     data.confidenceTarget !== undefined ||
-    data.aeasAccuracyTarget !== undefined;
+    data.b1AccuracyTarget !== undefined;
 
   return hasAny ? data : defaults;
 }

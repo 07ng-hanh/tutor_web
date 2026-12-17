@@ -52,7 +52,8 @@ async function QuickLogContent() {
           </h1>
           <p className="text-sm text-muted-foreground">
             Chọn buổi học gần nhất hoặc tạo buổi học cho ngày bất kỳ để viết ghi
-            chú chung (ESL + AEAS) và upload bài làm (tối đa 2 thao tác).
+            chú chung (ESL + B1 Preliminary) và upload bài làm (tối đa 2 thao
+            tác).
           </p>
         </div>
 

@@ -195,7 +195,8 @@ export function CreateStudentDialog({
             <Label>Chọn môn học khởi tạo ({selectedTemplateIds.length})</Label>
             {templates.length === 0 ? (
               <p className="text-xs text-muted-foreground">
-                Chưa có template trong DB; hệ thống sẽ tự tạo ESL / AEAS mặc định.
+                Chưa có template trong DB; hệ thống sẽ tự tạo ESL / B1
+                Preliminary mặc định.
               </p>
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">

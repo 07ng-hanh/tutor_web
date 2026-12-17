@@ -8,7 +8,7 @@ import {
   discardSessionFeedbackDraftAction,
   saveSessionFeedbackDraftAction,
 } from "@/app/actions/ai-feedback";
-import { AeasMetricsSection } from "@/components/intake/aeas-metrics-section";
+import { B1PrelimMetricsSection } from "@/components/intake/b1-prelim-metrics-section";
 import { EslMetricsSection } from "@/components/intake/esl-metrics-section";
 import { EvidenceTable } from "@/components/review/evidence-table";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,24 +19,24 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { EvidenceItem, OcrExtract } from "@/lib/schemas/ai-feedback";
 import {
-  aeasMetricsSchema,
-  createDefaultAeasMetrics,
+  b1PrelimMetricsSchema,
+  createDefaultB1PrelimMetrics,
   createDefaultEslMetrics,
   eslMetricsSchema,
-  type AeasMetrics,
+  type B1PrelimMetrics,
   type EslMetrics,
 } from "@/lib/schemas/assessment";
 import type { AssessmentRow, SubjectRow } from "@/lib/types/database";
 
 function mergeEvidence(
   eslAssessment: AssessmentRow | null,
-  aeasAssessment: AssessmentRow | null
+  b1Assessment: AssessmentRow | null
 ): Record<string, unknown> {
   const fields: Record<string, EvidenceItem> = {};
   const seenOcr = new Set<string>();
   const ocrTranscripts: OcrExtract[] = [];
 
-  for (const item of [eslAssessment, aeasAssessment]) {
+  for (const item of [eslAssessment, b1Assessment]) {
     if (!item?.evidence || typeof item.evidence !== "object") continue;
     const rawFields = item.evidence.fields;
     if (rawFields && typeof rawFields === "object") {
@@ -65,13 +65,13 @@ function mergeEvidence(
 
 export function FeedbackReviewClient({
   eslAssessment,
-  aeasAssessment,
+  b1Assessment,
   subjects,
   studentId,
   sessionId,
 }: {
   eslAssessment: AssessmentRow | null;
-  aeasAssessment: AssessmentRow | null;
+  b1Assessment: AssessmentRow | null;
   subjects: SubjectRow[];
   studentId: string;
   sessionId: string;
@@ -87,17 +87,17 @@ export function FeedbackReviewClient({
     return parsed.success ? parsed.data : createDefaultEslMetrics();
   });
 
-  const [aeasMetrics, setAeasMetrics] = useState<AeasMetrics>(() => {
-    if (!aeasAssessment) return createDefaultAeasMetrics();
-    const parsed = aeasMetricsSchema.safeParse(aeasAssessment.metrics);
-    return parsed.success ? parsed.data : createDefaultAeasMetrics();
+  const [b1Metrics, setB1Metrics] = useState<B1PrelimMetrics>(() => {
+    if (!b1Assessment) return createDefaultB1PrelimMetrics();
+    const parsed = b1PrelimMetricsSchema.safeParse(b1Assessment.metrics);
+    return parsed.success ? parsed.data : createDefaultB1PrelimMetrics();
   });
 
   const [summary, setSummary] = useState(
-    eslAssessment?.summary ?? aeasAssessment?.summary ?? ""
+    eslAssessment?.summary ?? b1Assessment?.summary ?? ""
   );
 
-  const presentAssessments = [eslAssessment, aeasAssessment].filter(
+  const presentAssessments = [eslAssessment, b1Assessment].filter(
     (a): a is AssessmentRow => a !== null
   );
   const hasDraft = presentAssessments.some((a) => a.status === "draft");
@@ -106,16 +106,16 @@ export function FeedbackReviewClient({
     presentAssessments.every((a) => a.status === "approved");
   const isFromAi = presentAssessments.some((a) => a.source === "ai_draft");
 
-  const combinedEvidence = mergeEvidence(eslAssessment, aeasAssessment);
+  const combinedEvidence = mergeEvidence(eslAssessment, b1Assessment);
 
   function buildPayload() {
     return {
       studentId,
       sessionId,
       eslAssessmentId: eslAssessment?.id ?? null,
-      aeasAssessmentId: aeasAssessment?.id ?? null,
+      b1AssessmentId: b1Assessment?.id ?? null,
       eslMetrics: eslAssessment ? eslMetrics : null,
-      aeasMetrics: aeasAssessment ? aeasMetrics : null,
+      b1Metrics: b1Assessment ? b1Metrics : null,
       summary,
     };
   }
@@ -144,7 +144,7 @@ export function FeedbackReviewClient({
         return;
       }
       setNotice(
-        "Đã Duyệt feedback chung của buổi học! Toàn bộ chỉ số ESL + AEAS đã cập nhật vào Actual."
+        "Đã Duyệt feedback chung của buổi học! Toàn bộ chỉ số ESL + B1 Preliminary đã cập nhật vào Actual."
       );
       router.refresh();
     });
@@ -180,7 +180,7 @@ export function FeedbackReviewClient({
             : "Bản nháp chờ duyệt (Chưa tính vào tiến độ)"}
         </Badge>
         <Badge variant="secondary">
-          {isFromAi ? "Nguồn: Gemini AI" : "Nguồn: Thủ công"}
+          {isFromAi ? "Nguồn: AI (Gemini / DeepSeek)" : "Nguồn: Thủ công"}
         </Badge>
       </div>
 
@@ -190,10 +190,10 @@ export function FeedbackReviewClient({
         <EslMetricsSection value={eslMetrics} onChange={setEslMetrics} />
       ) : null}
 
-      {aeasAssessment ? (
-        <AeasMetricsSection
-          value={aeasMetrics}
-          onChange={setAeasMetrics}
+      {b1Assessment ? (
+        <B1PrelimMetricsSection
+          value={b1Metrics}
+          onChange={setB1Metrics}
           hideLearningStyle={Boolean(eslAssessment)}
         />
       ) : null}
@@ -214,7 +214,7 @@ export function FeedbackReviewClient({
               rows={4}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              placeholder="Nhận xét tổng hợp chung buổi học (ESL + AEAS)…"
+              placeholder="Nhận xét tổng hợp chung buổi học (ESL + B1 Preliminary)…"
             />
           </div>
 

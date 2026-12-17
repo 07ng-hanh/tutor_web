@@ -37,7 +37,7 @@ export async function detectExamSkillSections({
   totalPages: number;
 }): Promise<ExamSkillSplitResult> {
   const instructions = [
-    "Bạn là chuyên gia phân tích cấu trúc đề thi tiếng Anh (Cambridge B1 Preliminary, AEAS, IELTS, ESL).",
+    "Bạn là chuyên gia phân tích cấu trúc đề thi tiếng Anh (Cambridge B1 Preliminary, ESL, IELTS).",
     `Tài liệu đầu vào có tổng cộng ${totalPages} trang (đánh số từ 1 đến ${totalPages}).`,
     "Nhiệm vụ: Xác định xem trong tài liệu có những kỹ năng nào trong đúng 4 kỹ năng sau: Reading, Listening, Speaking, Writing.",
     "QUY TẮC BẮT BUỘC:",

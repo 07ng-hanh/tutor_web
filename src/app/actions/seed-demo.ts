@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  DEFAULT_AEAS_TEMPLATE,
+  DEFAULT_B1_PRELIM_TEMPLATE,
   DEFAULT_ESL_TEMPLATE,
 } from "@/lib/schemas/template";
 import { requireOwnerForAction } from "@/lib/supabase/auth";
@@ -17,8 +17,8 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
   try {
     const { supabase, userId } = await requireOwnerForAction();
 
-    // 1. Upsert ESL & AEAS subject templates
-    const templatesPayload = [DEFAULT_ESL_TEMPLATE, DEFAULT_AEAS_TEMPLATE].map(
+    // 1. Upsert ESL & B1_PRELIM subject templates
+    const templatesPayload = [DEFAULT_ESL_TEMPLATE, DEFAULT_B1_PRELIM_TEMPLATE].map(
       (tpl) => ({
         owner_id: userId,
         code: tpl.code,
@@ -42,7 +42,7 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
     }
 
     const eslTpl = templates.find((t) => t.code === "ESL");
-    const aeasTpl = templates.find((t) => t.code === "AEAS");
+    const b1Tpl = templates.find((t) => t.code === "B1_PRELIM");
 
     // 2. Upsert demo student HS-001
     const { data: student, error: studentError } = await supabase
@@ -56,7 +56,7 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
           start_date: "2026-12-12",
           end_date: "2027-03-01",
           notes:
-            "Học sinh mẫu học 2 môn riêng ESL + luyện đề AEAS từ 12/12/2026 đến 01/03/2027 (4 buổi/tuần).",
+            "Học sinh mẫu học 2 môn ESL + luyện đề B1 Preliminary (Reading, Listening, Speaking trên lớp + Writing về nhà), 4 buổi/tuần.",
           is_demo: true,
         },
         { onConflict: "owner_id,student_code" }
@@ -71,7 +71,7 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
       };
     }
 
-    // 3. Upsert 2 separate subjects: ESL & AEAS
+    // 3. Upsert 2 separate subjects: ESL & B1_PRELIM
     const { data: subjects, error: subjectError } = await supabase
       .from("subjects")
       .upsert(
@@ -88,9 +88,9 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
           {
             owner_id: userId,
             student_id: student.id,
-            template_id: aeasTpl?.id ?? null,
-            code: "AEAS",
-            name: "AEAS",
+            template_id: b1Tpl?.id ?? null,
+            code: "B1_PRELIM",
+            name: "B1 Preliminary (PET)",
             current_phase_index: 1,
             status: "active",
           },
@@ -102,12 +102,12 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
     if (subjectError || !subjects) {
       return {
         ok: false,
-        error: `Không tạo được 2 môn ESL/AEAS: ${subjectError?.message ?? "Lỗi không xác định"}`,
+        error: `Không tạo được 2 môn ESL/B1 Preliminary: ${subjectError?.message ?? "Lỗi không xác định"}`,
       };
     }
 
     const eslSubject = subjects.find((s) => s.code === "ESL");
-    const aeasSubject = subjects.find((s) => s.code === "AEAS");
+    const b1Subject = subjects.find((s) => s.code === "B1_PRELIM");
 
     // 4. Upsert Plans + 5 phases for each subject
     const planTargets = [
@@ -117,9 +117,9 @@ export async function seedDemoStudentAction(): Promise<SeedDemoResult> {
         phases: DEFAULT_ESL_TEMPLATE.defaultPhases,
       },
       {
-        subject: aeasSubject,
-        title: "Lộ trình AEAS (12/12/2026 – 01/03/2027)",
-        phases: DEFAULT_AEAS_TEMPLATE.defaultPhases,
+        subject: b1Subject,
+        title: "Lộ trình B1 Preliminary (12/12/2026 – 01/03/2027)",
+        phases: DEFAULT_B1_PRELIM_TEMPLATE.defaultPhases,
       },
     ];
 

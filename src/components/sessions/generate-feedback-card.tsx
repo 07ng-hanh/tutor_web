@@ -42,7 +42,8 @@ export function GenerateFeedbackCard({
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const subjectLabel = subjects.map((s) => s.code).join(" + ") || "ESL + AEAS";
+  const subjectLabel =
+    subjects.map((s) => s.code).join(" + ") || "ESL + B1 Preliminary";
   const hasAnyAssessment = assessments.length > 0;
   const hasDraft = assessments.some((a) => a.status === "draft");
   const allApproved =
@@ -95,10 +96,11 @@ export function GenerateFeedbackCard({
           <Alert>
             <AlertTitle>Chưa cấu hình API key Gemini</AlertTitle>
             <AlertDescription>
-              Cần khai báo <code>GOOGLE_GENERATIVE_AI_API_KEY</code> (và tùy
-              chọn <code>GEMINI_MODEL=gemini-3.5-flash-lite</code>) trong{" "}
+              Cần khai báo <code>GOOGLE_GENERATIVE_AI_API_KEY</code> (hoặc{" "}
+              <code>DEEPSEEK_API_KEY</code> dự phòng) và tùy chọn{" "}
+              <code>GEMINI_MODEL=gemini-4-hydrogen</code> trong{" "}
               <code>.env.local</code> hoặc Vercel Environment Variables trước
-              khi gọi Gemini.
+              khi phân tích bằng AI.
             </AlertDescription>
           </Alert>
         ) : null}

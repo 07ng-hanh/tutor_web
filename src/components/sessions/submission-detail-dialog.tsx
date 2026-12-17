@@ -180,7 +180,11 @@ export function SubmissionDetailDialog({
       if (res.teacherFeedback) {
         setTeacherFeedback(res.teacherFeedback);
       }
-      setNotice("Đã chấm lại bài Writing STRICT theo chuẩn B1 Prelim Write.json.");
+      setNotice(
+        res.warning
+          ? `Đã chấm lại Writing STRICT theo Write.json, nhưng phần bài tập Ngữ pháp gặp lỗi: ${res.warning}`
+          : "Đã chấm lại bài Writing STRICT theo chuẩn B1 Prelim Write.json (và cập nhật bài tập Ngữ pháp nếu có lỗi)."
+      );
       router.refresh();
     });
   }
@@ -205,7 +209,13 @@ export function SubmissionDetailDialog({
           onOpenChange(false);
           return;
         }
-        setNotice("AI đã phân tích lại tài liệu và cập nhật kết quả mới nhất.");
+        setNotice(
+          res.warning
+            ? `Đã phân tích lại nhưng chưa tạo xong bộ bài tập PDF: ${res.warning}`
+            : submission.section_kind === "grammar"
+              ? "Đã tạo bộ bài tập Ngữ pháp và 2 file PDF (Đề bài & Đáp án)."
+              : "AI đã phân tích lại tài liệu và cập nhật kết quả mới nhất."
+        );
       } finally {
         setIsReloading(false);
       }
@@ -287,9 +297,10 @@ export function SubmissionDetailDialog({
                   Xuất PDF A4
                 </a>
               ) : null}
-              {(submission.submission_type === "pdf" ||
+              {submission.section_kind === "grammar" ||
+              ((submission.submission_type === "pdf" ||
                 submission.submission_type === "image") &&
-              submission.storage_path ? (
+                Boolean(submission.storage_path)) ? (
                 <Button
                   type="button"
                   variant="outline"
@@ -303,7 +314,16 @@ export function SubmissionDetailDialog({
                     aria-hidden="true"
                     className={isReloading ? "animate-spin" : undefined}
                   />
-                  {isReloading ? "Đang phân tích lại…" : "Phân tích lại AI"}
+                  {isReloading
+                    ? "Đang phân tích lại…"
+                    : submission.section_kind === "grammar" &&
+                        !(
+                          parsedGrammar?.success &&
+                          parsedGrammar.data.practiceSet &&
+                          parsedGrammar.data.practiceSet.questions.length > 0
+                        )
+                      ? "Tạo 2 PDF bài tập AI"
+                      : "Phân tích lại AI"}
                 </Button>
               ) : null}
               {submission.storage_path ? (
@@ -491,7 +511,15 @@ export function SubmissionDetailDialog({
                     </ul>
                   ) : null}
                 </div>
-              ) : null}
+              ) : (
+                <Alert>
+                  <AlertDescription className="text-xs">
+                    Chưa có 2 file PDF bài tập (Đề bài &amp; Đáp án) cho mục Ngữ
+                    pháp này. Bấm nút <strong>Tạo 2 PDF bài tập AI</strong> ở góc
+                    trên để sinh ngay câu hỏi luyện tập theo từng lỗi sai.
+                  </AlertDescription>
+                </Alert>
+              )}
             </div>
           ) : null}
 

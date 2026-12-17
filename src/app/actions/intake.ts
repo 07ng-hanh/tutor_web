@@ -114,7 +114,7 @@ export async function saveIntakeAssessmentAction(
 
     const selectedSubjectIds = [
       data.eslSubjectId,
-      data.aeasSubjectId,
+      data.b1SubjectId,
     ].filter((id): id is string => Boolean(id));
 
     if (selectedSubjectIds.length > 0) {
@@ -159,16 +159,16 @@ export async function saveIntakeAssessmentAction(
       });
     }
 
-    if (data.aeasSubjectId && data.aeasMetrics) {
+    if (data.b1SubjectId && data.b1Metrics) {
       assessmentRows.push({
         owner_id: userId,
         session_id: resolvedSessionId,
         student_id: student.id,
-        subject_id: data.aeasSubjectId,
+        subject_id: data.b1SubjectId,
         is_intake: true,
         status: "approved",
         source: "manual",
-        metrics: data.aeasMetrics,
+        metrics: data.b1Metrics,
         evidence: {},
         summary: data.summary ?? null,
         approved_at: nowIso,
@@ -190,7 +190,7 @@ export async function saveIntakeAssessmentAction(
 
     const suggestions = buildIntakeSuggestions(
       data.eslSubjectId ? data.eslMetrics : null,
-      data.aeasSubjectId ? data.aeasMetrics : null
+      data.b1SubjectId ? data.b1Metrics : null
     );
 
     revalidatePath("/");

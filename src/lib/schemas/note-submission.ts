@@ -8,7 +8,7 @@ export const NOTE_CATEGORIES = [
   "writing",
   "vocab",
   "grammar",
-  "aeas",
+  "b1_prelim",
   "homework",
 ] as const;
 
@@ -77,7 +77,7 @@ export const updateSessionAgendaSchema = z.object({
   activeSectionId: z.string().min(1).max(40).nullable().optional(),
 });
 
-/** Mỗi buổi học có đúng 1 ghi chú chung cho cả ESL + AEAS. */
+/** Mỗi buổi học có đúng 1 ghi chú chung cho cả ESL + B1 Preliminary. */
 export const SESSION_NOTE_MAX_CHARS = 30000;
 
 const sessionNoteContentSchema = z

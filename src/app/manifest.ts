@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Gia sư 1-1 · ESL & AEAS",
+    name: "Gia sư 1-1 · ESL & B1 Preliminary",
     short_name: "Gia sư 1-1",
     description:
       "Theo dõi tiến độ dạy học 1-1, đánh giá đầu vào, ghi chú và bài làm học sinh.",

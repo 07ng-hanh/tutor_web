@@ -108,8 +108,8 @@ async function DashboardContent() {
               <CardTitle>Chưa có học sinh nào</CardTitle>
               <CardDescription>
                 Khởi tạo ngay học sinh mẫu đầu tiên (Minh Anh · HS-001) với 2
-                môn riêng ESL và AEAS, lộ trình 5 phase (12/12/2026 – 01/03/2027)
-                và Buổi 1 đầu vào để test ngay.
+                môn riêng ESL và B1 Preliminary, lộ trình 5 phase (12/12/2026 –
+                01/03/2027) và Buổi 1 đầu vào để test ngay.
               </CardDescription>
             </CardHeader>
             <CardContent>

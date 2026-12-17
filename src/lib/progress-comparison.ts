@@ -3,10 +3,10 @@ import {
   type AdjustmentSuggestion,
 } from "@/lib/intake-suggestions";
 import {
-  aeasMetricsSchema,
+  b1PrelimMetricsSchema,
   eslMetricsSchema,
   getCefrRank,
-  type AeasMetrics,
+  type B1PrelimMetrics,
   type CefrLevel,
   type EslMetrics,
 } from "@/lib/schemas/assessment";
@@ -73,13 +73,15 @@ function parseEslMetrics(row: AssessmentRow | undefined): EslMetrics | null {
   return parsed.success ? parsed.data : null;
 }
 
-function parseAeasMetrics(row: AssessmentRow | undefined): AeasMetrics | null {
+function parseB1PrelimMetrics(
+  row: AssessmentRow | undefined
+): B1PrelimMetrics | null {
   if (!row) return null;
-  const parsed = aeasMetricsSchema.safeParse(row.metrics);
+  const parsed = b1PrelimMetricsSchema.safeParse(row.metrics);
   return parsed.success ? parsed.data : null;
 }
 
-function computeAeasTotals(metrics: AeasMetrics | null): {
+function computeSectionTotals(metrics: B1PrelimMetrics | null): {
   correct: number;
   total: number;
   pct: number | null;
@@ -433,12 +435,12 @@ export function buildSubjectComparison({
     };
   }
 
-  // AEAS (or custom subject)
-  const actual = parseAeasMetrics(latestRow);
-  const previous = parseAeasMetrics(prevRow);
-  const actScore = computeAeasTotals(actual);
-  const prevScore = computeAeasTotals(previous);
-  const expPct = expected.aeasAccuracyTarget ?? 65;
+  // B1 Preliminary (or custom subject)
+  const actual = parseB1PrelimMetrics(latestRow);
+  const previous = parseB1PrelimMetrics(prevRow);
+  const actScore = computeSectionTotals(actual);
+  const prevScore = computeSectionTotals(previous);
+  const expPct = expected.b1AccuracyTarget ?? 65;
 
   let scoreDiffText = "Chưa đánh giá";
   let scoreDiffTone: DiffTone = "neutral";
@@ -455,9 +457,9 @@ export function buildSubjectComparison({
       scoreDiffTone = gap > 15 ? "behind" : "warning";
       if (gap > 15) {
         alerts.push({
-          id: "lag-aeas-score",
+          id: "lag-b1-score",
           severity: "critical",
-          title: "Điểm AEAS thấp hơn mục tiêu > 15%",
+          title: "Điểm B1 Preliminary thấp hơn mục tiêu > 15%",
           description: `Đạt ${actScore.pct}% (${actScore.correct}/${actScore.total}) so với Expected ${expPct}%.`,
         });
       }
@@ -467,22 +469,22 @@ export function buildSubjectComparison({
   const rows: ComparisonRow[] = [
     {
       parameterKey: "score_by_section",
-      parameterLabel: "Score by section",
-      expected: `>= ${expPct}% · ${currentPhase?.expected_assessment ?? "Hoàn thành bài AEAS"}`,
+      parameterLabel: "Score by section (R/L/S + Writing)",
+      expected: `>= ${expPct}% · ${currentPhase?.expected_assessment ?? "Hoàn thành bài B1 Preliminary"}`,
       actual:
         actScore.pct !== null
-          ? `${actScore.correct}/${actScore.total} câu (${actScore.pct}%)`
+          ? `${actScore.correct}/${actScore.total} điểm (${actScore.pct}%)`
           : "—",
       previous:
         prevScore.pct !== null
-          ? `${prevScore.correct}/${prevScore.total} câu (${prevScore.pct}%)`
+          ? `${prevScore.correct}/${prevScore.total} điểm (${prevScore.pct}%)`
           : "—",
       diffText: scoreDiffText,
       diffTone: scoreDiffTone,
     },
     {
-      parameterKey: "aeas_question_types",
-      parameterLabel: "AEAS question types",
+      parameterKey: "b1_question_types",
+      parameterLabel: "B1 Preliminary question types",
       expected: currentPhase?.expected_skills ?? "Làm quen dạng bài mục tiêu",
       actual: actual
         ? [

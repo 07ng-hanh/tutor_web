@@ -71,7 +71,9 @@ export function EditPhaseDialog({
   );
 
   const isEsl = subjectCode.toUpperCase() === "ESL";
-  const isAeas = subjectCode.toUpperCase() === "AEAS";
+  const isB1Prelim =
+    subjectCode.toUpperCase() === "B1_PRELIM" ||
+    subjectCode.toUpperCase() === "AEAS";
 
   function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -333,22 +335,23 @@ export function EditPhaseDialog({
             </div>
           ) : null}
 
-          {isAeas ? (
+          {isB1Prelim ? (
             <div className="flex flex-col gap-1.5 rounded-lg border bg-muted/30 p-3">
-              <Label htmlFor={`exp-aeas-${phase.id}`} className="text-xs">
-                Tỷ lệ đúng mục tiêu <span translate="no">Expected</span> (AEAS %)
+              <Label htmlFor={`exp-b1-${phase.id}`} className="text-xs">
+                Tỷ lệ đúng mục tiêu <span translate="no">Expected</span> (B1
+                Preliminary %)
               </Label>
               <Input
-                id={`exp-aeas-${phase.id}`}
+                id={`exp-b1-${phase.id}`}
                 type="number"
                 min={0}
                 max={100}
-                value={expectedMetrics.aeasAccuracyTarget ?? ""}
+                value={expectedMetrics.b1AccuracyTarget ?? ""}
                 onChange={(e) => {
                   const raw = e.target.value.trim();
                   setExpectedMetrics({
                     ...expectedMetrics,
-                    aeasAccuracyTarget: raw === "" ? null : Number(raw),
+                    b1AccuracyTarget: raw === "" ? null : Number(raw),
                   });
                 }}
                 className="h-9 max-w-40 tabular-nums"

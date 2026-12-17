@@ -118,17 +118,17 @@ export function SessionLiveMode({
     if (savedId && activeAgendaList.some((item) => item.id === savedId)) {
       return savedId;
     }
-    return activeAgendaList[0]?.id ?? "warmup";
+    return activeAgendaList[0]?.id ?? "vocab";
   });
 
   const fallbackSection: SessionAgendaSection = {
-    id: "warmup",
+    id: "vocab",
     order: 1,
-    title: "Khởi động",
+    title: "Ôn từ vựng buổi trước",
     durationMinutes: 15,
-    noteCategory: "speaking",
+    noteCategory: "vocab",
     description:
-      "Hỏi đáp ngắn bằng tiếng Anh, kiểm tra bài cũ & tạo đà giao tiếp.",
+      "Ôn nhanh từ vựng buổi trước (FSRS / flashcard) & đặt câu khởi động.",
   };
 
   const currentSection =
@@ -363,8 +363,8 @@ export function SessionLiveMode({
 
         <CardContent className="flex flex-col gap-4">
           <div
-            className={`grid grid-cols-2 gap-2 sm:grid-cols-4 ${
-              agendaMode === "intake" ? "lg:grid-cols-4" : "lg:grid-cols-6"
+            className={`grid grid-cols-2 gap-2 sm:grid-cols-3 ${
+              agendaMode === "intake" ? "lg:grid-cols-4" : "lg:grid-cols-5"
             }`}
           >
             {activeAgendaList.map((sec) => {
@@ -476,7 +476,7 @@ export function SessionLiveMode({
             </CardTitle>
             <CardDescription className="text-xs">
               Nội dung sẽ được nối tiếp vào ghi chú chung duy nhất của buổi học
-              (ESL + AEAS).
+              (ESL + B1 Preliminary).
             </CardDescription>
           </div>
           {isIntakeAgendaSection(currentSection) ? (
@@ -625,8 +625,8 @@ export function SessionLiveMode({
               <p className="text-xs leading-relaxed text-muted-foreground">
                 • Buổi đầu em dễ ngại, nên xếp test nói ở phần đầu để tạo thoải
                 mái, không để cuối.
-                <br />• Nếu em còn yếu nền, giai đoạn 1–2 nên giảm luyện đề AEAS
-                từ 40 phút xuống 20 phút, dồn thời lượng sang bài mới và nói.
+                <br />• Nếu em còn yếu nền, giai đoạn 1–2 nên giảm thời lượng
+                luyện đề B1 Preliminary để dồn sang củng cố nền tảng &amp; nói.
               </p>
             </CardContent>
           </Card>
@@ -643,12 +643,12 @@ export function SessionLiveMode({
         />
       ) : null}
 
-      {(agendaMode === "regular" && currentSection.id === "wrap_up") ||
+      {(agendaMode === "regular" && currentSection.id === "writing_homework") ||
       (agendaMode === "intake" && currentSection.id === "intake_wrapup") ? (
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base">
-              Giao nhanh bài về nhà cuối buổi
+              Giao nhanh bài Writing về nhà cuối buổi
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -673,7 +673,7 @@ export function SessionLiveMode({
                 value={hwTitle}
                 onChange={(e) => setHwTitle(e.target.value)}
                 required
-                placeholder="Bài về nhà giao cho học sinh…"
+                placeholder="Bài Writing B1 Preliminary giao về nhà (Email / Story ~100 từ)…"
                 className="h-10"
               />
               <Input

@@ -1,6 +1,6 @@
 import {
   getCefrRank,
-  type AeasMetrics,
+  type B1PrelimMetrics,
   type EslMetrics,
 } from "@/lib/schemas/assessment";
 
@@ -13,7 +13,7 @@ export interface AdjustmentSuggestion {
 
 export function buildIntakeSuggestions(
   esl: EslMetrics | null | undefined,
-  aeas: AeasMetrics | null | undefined
+  b1Metrics: B1PrelimMetrics | null | undefined
 ): AdjustmentSuggestion[] {
   const suggestions: AdjustmentSuggestion[] = [];
 
@@ -34,7 +34,7 @@ export function buildIntakeSuggestions(
         id: "mostly-a2",
         condition: `Trình độ đầu vào chủ yếu quanh mức A2 (L:${esl.levels.listening}, S:${esl.levels.speaking}, R:${esl.levels.reading}, W:${esl.levels.writing})`,
         recommendation:
-          "Giữ giai đoạn 1–2 dài hơn, bài mới chỉ 1 điểm ngữ pháp/buổi, cắt mệnh đề quan hệ (relative clauses); đồng thời giảm AEAS ở giai đoạn 1–2 xuống 20 phút, dồn sang bài mới và nói.",
+          "Giữ giai đoạn 1–2 dài hơn, ôn từ vựng kỹ ở đầu buổi và chia nhỏ từng part Reading/Listening B1 Preliminary thay vì giải full đề ngay.",
         priority: "high",
       });
     } else if (avgRank < b1PlusRank) {
@@ -42,7 +42,8 @@ export function buildIntakeSuggestions(
       suggestions.push({
         id: "stable-b1",
         condition: `Trình độ đầu vào quanh mức B1 (L:${esl.levels.listening}, S:${esl.levels.speaking}, R:${esl.levels.reading}, W:${esl.levels.writing})`,
-        recommendation: "B1: giữ lộ trình hiện tại (4 buổi/tuần theo đúng 5 giai đoạn).",
+        recommendation:
+          "B1: giữ lộ trình hiện tại (ôn từ vựng buổi trước + Reading/Listening/Speaking B1 trên lớp + Writing về nhà).",
         priority: "medium",
       });
     } else {
@@ -51,7 +52,7 @@ export function buildIntakeSuggestions(
         id: "b1-plus",
         condition: `Nền tảng đạt từ B1+ trở lên (R:${esl.levels.reading}, W:${esl.levels.writing})`,
         recommendation:
-          "Bỏ bớt phần cơ bản ở giai đoạn 1–2, tăng đọc, viết và các dạng AEAS khó.",
+          "Bỏ bớt phần cơ bản, tập trung full test B1 Reading/Listening/Speaking đúng bấm giờ và siết chặt lỗi ngữ pháp ở Writing về nhà.",
         priority: "medium",
       });
     }
@@ -65,7 +66,7 @@ export function buildIntakeSuggestions(
         id: "weak-speaking",
         condition: `Speaking (${esl.levels.speaking}) yếu hơn Reading (${esl.levels.reading}) / Writing (${esl.levels.writing})`,
         recommendation:
-          "Tăng luyện nói 20 → 30 phút/buổi, bớt thời lượng AEAS (ở GĐ 1–2 giảm AEAS còn 20 phút để dồn sang nói và bài mới).",
+          "Tăng luyện nói Speaking B1 trên lớp từ 25 → 30 phút (ưu tiên Part 2 miêu tả ảnh & Part 3–4 tương tác), rút gọn phần đã vững.",
         priority: "high",
       });
     }
@@ -100,19 +101,19 @@ export function buildIntakeSuggestions(
         id: "weak-vocab",
         condition: `Vocabulary yếu (${scoreText})`,
         recommendation:
-          "Ôn từ 15 → 20 phút mỗi buổi, ưu tiên từ trong sách trường và thẻ FSRS.",
+          "Tăng ôn từ vựng đầu buổi 15 → 20 phút qua FSRS, ưu tiên từ đọc hiểu B1 Reading Part 5.",
         priority: "high",
       });
     }
   }
 
-  // Bổ sung gợi ý tốc độ AEAS nếu chậm
-  if (aeas && aeas.questionTypes.pacingNote === "slow") {
+  // Bổ sung gợi ý tốc độ làm bài B1 Preliminary nếu chậm
+  if (b1Metrics && b1Metrics.questionTypes.pacingNote === "slow") {
     suggestions.push({
-      id: "aeas-slow-pacing",
-      condition: "Tốc độ làm bài AEAS hiện ở mức chậm (slow pacing)",
+      id: "b1-slow-pacing",
+      condition: "Tốc độ làm bài B1 Preliminary hiện ở mức chậm (slow pacing)",
       recommendation:
-        "Chia nhỏ bài luyện AEAS theo đồng hồ bấm giờ từng section ngắn trước khi làm full test.",
+        "Chia nhỏ bài Reading/Listening theo đồng hồ bấm giờ từng part ngắn trước khi ghép làm full test.",
       priority: "medium",
     });
   }

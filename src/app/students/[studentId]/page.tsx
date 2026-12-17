@@ -49,7 +49,13 @@ import { isGeminiConfigured } from "@/lib/env";
 import { buildIntakeSuggestions } from "@/lib/intake-suggestions";
 import { buildSubjectComparison } from "@/lib/progress-comparison";
 import { fetchStudentDetailData } from "@/lib/queries/tutor-data";
-import type { AeasMetrics, EslMetrics } from "@/lib/schemas/assessment";
+import { isB1PrelimSubjectCode } from "@/lib/ai/generate-feedback";
+import {
+  b1PrelimMetricsSchema,
+  eslMetricsSchema,
+  type B1PrelimMetrics,
+  type EslMetrics,
+} from "@/lib/schemas/assessment";
 import { requireOwner } from "@/lib/supabase/auth";
 
 const ALLOWED_STUDENT_TABS = new Set([
@@ -110,8 +116,8 @@ async function StudentDetailContent({
   const latestDraftSessionId = pendingDrafts[0]?.session_id ?? null;
   const draftReports = reports.filter((r) => r.status === "draft");
 
-  const eslSubject = subjects.find((s) => s.code === "ESL");
-  const aeasSubject = subjects.find((s) => s.code === "AEAS");
+  const eslSubject = subjects.find((s) => s.code.toUpperCase() === "ESL");
+  const b1Subject = subjects.find((s) => isB1PrelimSubjectCode(s.code));
 
   const eslIntake = eslSubject
     ? assessments.find(
@@ -121,21 +127,27 @@ async function StudentDetailContent({
           a.status === "approved"
       )
     : undefined;
-  const aeasIntake = aeasSubject
+  const b1Intake = b1Subject
     ? assessments.find(
         (a) =>
-          a.subject_id === aeasSubject.id &&
+          a.subject_id === b1Subject.id &&
           a.is_intake &&
           a.status === "approved"
       )
     : undefined;
 
-  const eslMetrics = eslIntake ? (eslIntake.metrics as EslMetrics) : null;
-  const aeasMetrics = aeasIntake ? (aeasIntake.metrics as AeasMetrics) : null;
+  const parsedEslIntake = eslIntake
+    ? eslMetricsSchema.safeParse(eslIntake.metrics)
+    : null;
+  const parsedB1Intake = b1Intake
+    ? b1PrelimMetricsSchema.safeParse(b1Intake.metrics)
+    : null;
+  const eslMetrics: EslMetrics | null =
+    parsedEslIntake && parsedEslIntake.success ? parsedEslIntake.data : null;
+  const b1Metrics: B1PrelimMetrics | null =
+    parsedB1Intake && parsedB1Intake.success ? parsedB1Intake.data : null;
   const suggestions =
-    eslMetrics || aeasMetrics
-      ? buildIntakeSuggestions(eslMetrics, aeasMetrics)
-      : [];
+    eslMetrics || b1Metrics ? buildIntakeSuggestions(eslMetrics, b1Metrics) : [];
 
   return (
     <AppShell
@@ -363,7 +375,8 @@ async function StudentDetailContent({
                     Lịch sử buổi học, ghi chú &amp; duyệt feedback
                   </CardTitle>
                   <CardDescription>
-                    Mỗi buổi có 1 ghi chú chung (ESL + AEAS). Bấm{" "}
+                    Mỗi buổi có 1 ghi chú chung (Ôn từ vựng · B1
+                    Reading/Listening/Speaking · Writing về nhà). Bấm{" "}
                     <strong>Sửa</strong> để mở thẳng trang ghi chú của buổi,{" "}
                     <strong>Xóa</strong> để xóa 1 hàng buổi học, hoặc chọn ngày
                     bất kỳ khi tạo buổi mới.
@@ -522,15 +535,15 @@ async function StudentDetailContent({
 
           {/* Tab 5: Kết quả đánh giá đầu vào */}
           <TabsContent value="intake" className="mt-4 flex flex-col gap-5">
-            {!eslMetrics && !aeasMetrics ? (
+            {!eslMetrics && !b1Metrics ? (
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">
                     Chưa có đánh giá đầu vào Buổi 1 đã duyệt
                   </CardTitle>
                   <CardDescription>
-                    Hoàn thành form Buổi 1 để ghi nhận mức nền tảng ESL / AEAS và
-                    nhận gợi ý điều chỉnh lộ trình.
+                    Hoàn thành form Buổi 1 để ghi nhận mức nền tảng ESL / B1
+                    Preliminary và nhận gợi ý điều chỉnh lộ trình.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -603,12 +616,12 @@ async function StudentDetailContent({
                   </Card>
                 ) : null}
 
-                {aeasMetrics ? (
+                {b1Metrics ? (
                   <Card>
                     <CardHeader>
                       <CardTitle className="text-base">
-                        Tóm tắt đầu vào <span translate="no">AEAS</span>{" "}
-                        (Approved)
+                        Tóm tắt đầu vào{" "}
+                        <span translate="no">B1 Preliminary</span> (Approved)
                       </CardTitle>
                     </CardHeader>
                     <CardContent>
@@ -622,7 +635,7 @@ async function StudentDetailContent({
                             </TableRow>
                           </TableHeader>
                           <TableBody>
-                            {aeasMetrics.scoreBySection.map((sec) => (
+                            {b1Metrics.scoreBySection.map((sec) => (
                               <TableRow key={sec.section}>
                                 <TableCell className="font-medium">
                                   {sec.section}

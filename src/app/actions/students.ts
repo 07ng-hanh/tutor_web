@@ -9,7 +9,7 @@ import {
   createStudentSchema,
 } from "@/lib/schemas/student-subject";
 import {
-  DEFAULT_AEAS_TEMPLATE,
+  DEFAULT_B1_PRELIM_TEMPLATE,
   DEFAULT_ESL_TEMPLATE,
   type PlanPhaseTemplate,
 } from "@/lib/schemas/template";
@@ -169,9 +169,9 @@ export async function createStudentAction(rawInput: unknown): Promise<{
       .in("id", input.templateIds);
 
     if (!templates || templates.length === 0) {
-      // Fallback: ensure ESL & AEAS defaults exist if caller passed empty DB
+      // Fallback: ensure ESL & B1 Preliminary defaults exist if caller passed empty DB
       await supabase.from("subject_templates").upsert(
-        [DEFAULT_ESL_TEMPLATE, DEFAULT_AEAS_TEMPLATE].map((tpl) => ({
+        [DEFAULT_ESL_TEMPLATE, DEFAULT_B1_PRELIM_TEMPLATE].map((tpl) => ({
           owner_id: userId,
           code: tpl.code,
           name: tpl.name,

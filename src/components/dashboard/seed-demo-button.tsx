@@ -8,7 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 export function SeedDemoButton({
-  label = "Khởi tạo học sinh mẫu (Minh Anh · ESL + AEAS)",
+  label = "Khởi tạo học sinh mẫu (Minh Anh · ESL + B1 Preliminary)",
 }: {
   label?: string;
 }) {

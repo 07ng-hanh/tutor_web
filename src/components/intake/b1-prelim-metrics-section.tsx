@@ -1,7 +1,6 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import type { AeasMetrics } from "@/lib/schemas/assessment";
 import { CsvTextInput } from "@/components/intake/csv-text-input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,19 +14,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import type { B1PrelimMetrics } from "@/lib/schemas/assessment";
 
-export function AeasMetricsSection({
+export function B1PrelimMetricsSection({
   value,
   onChange,
   hideLearningStyle = false,
 }: {
-  value: AeasMetrics;
-  onChange: (next: AeasMetrics) => void;
+  value: B1PrelimMetrics;
+  onChange: (next: B1PrelimMetrics) => void;
   hideLearningStyle?: boolean;
 }) {
   function updateSectionRow(
     index: number,
-    patch: Partial<AeasMetrics["scoreBySection"][number]>
+    patch: Partial<B1PrelimMetrics["scoreBySection"][number]>
   ) {
     const updated = value.scoreBySection.map((row, idx) =>
       idx === index ? { ...row, ...patch } : row
@@ -40,7 +40,7 @@ export function AeasMetricsSection({
       ...value,
       scoreBySection: [
         ...value.scoreBySection,
-        { section: "Custom section", correct: 0, total: 10, durationMinutes: null },
+        { section: "Reading Part mới", correct: 0, total: 10, durationMinutes: null },
       ],
     });
   }
@@ -56,16 +56,15 @@ export function AeasMetricsSection({
     <Card>
       <CardHeader>
         <CardTitle className="text-base">
-          Tham số môn <span translate="no">AEAS</span>
+          Tham số luyện đề <span translate="no">B1 Preliminary (PET)</span>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">
-        {/* 1. AEAS Question Types */}
         <section className="grid gap-3 sm:grid-cols-3">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="aeas-familiar">Dạng bài đã quen</Label>
+            <Label htmlFor="b1-familiar">Phần/Dạng bài đã quen</Label>
             <CsvTextInput
-              id="aeas-familiar"
+              id="b1-familiar"
               value={value.questionTypes.familiarTypes}
               onChange={(familiarTypes) =>
                 onChange({
@@ -76,13 +75,13 @@ export function AeasMetricsSection({
                   },
                 })
               }
-              placeholder="Synonym matching, Short MCQ…"
+              placeholder="Reading Part 1–2, Listening Part 1…"
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="aeas-weak">Dạng sai nhiều</Label>
+            <Label htmlFor="b1-weak">Phần/Dạng hay sai nhiều</Label>
             <CsvTextInput
-              id="aeas-weak"
+              id="b1-weak"
               value={value.questionTypes.weakTypes}
               onChange={(weakTypes) =>
                 onChange({
@@ -93,20 +92,20 @@ export function AeasMetricsSection({
                   },
                 })
               }
-              placeholder="Cloze passage, Inference, Essay…"
+              placeholder="Reading Part 6 Open Cloze, Listening Part 3 Gap Fill…"
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="aeas-pacing">Tốc độ làm bài</Label>
+            <Label htmlFor="b1-pacing">Tốc độ làm bài</Label>
             <select
-              id="aeas-pacing"
+              id="b1-pacing"
               value={value.questionTypes.pacingNote}
               onChange={(e) =>
                 onChange({
                   ...value,
                   questionTypes: {
                     ...value.questionTypes,
-                    pacingNote: e.target.value as AeasMetrics["questionTypes"]["pacingNote"],
+                    pacingNote: e.target.value as B1PrelimMetrics["questionTypes"]["pacingNote"],
                   },
                 })
               }
@@ -119,11 +118,11 @@ export function AeasMetricsSection({
           </div>
         </section>
 
-        {/* 2. Score by Section Table */}
         <section className="flex flex-col gap-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-foreground">
-              <span translate="no">Score by section</span> (Số câu đúng / tổng &amp; thời gian)
+              Điểm theo kỹ năng (<span translate="no">R / L / S</span> trên lớp ·{" "}
+              <span translate="no">Writing</span> về nhà · Ôn từ vựng)
             </h3>
             <Button
               type="button"
@@ -141,8 +140,8 @@ export function AeasMetricsSection({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Phần thi (Section)</TableHead>
-                  <TableHead className="w-24">Đúng</TableHead>
+                  <TableHead>Phần thi / Kỹ năng</TableHead>
+                  <TableHead className="w-24">Đạt</TableHead>
                   <TableHead className="w-24">Tổng</TableHead>
                   <TableHead className="w-28">Phút</TableHead>
                   <TableHead className="w-12">Xóa</TableHead>
@@ -163,7 +162,7 @@ export function AeasMetricsSection({
                     </TableCell>
                     <TableCell>
                       <Input
-                        aria-label={`Số câu đúng ${row.section}`}
+                        aria-label={`Số câu hoặc điểm đạt ${row.section}`}
                         type="number"
                         inputMode="numeric"
                         min={0}
@@ -178,7 +177,7 @@ export function AeasMetricsSection({
                     </TableCell>
                     <TableCell>
                       <Input
-                        aria-label={`Tổng số câu ${row.section}`}
+                        aria-label={`Tổng điểm ${row.section}`}
                         type="number"
                         inputMode="numeric"
                         min={1}
@@ -204,7 +203,7 @@ export function AeasMetricsSection({
                             durationMinutes: raw === "" ? null : Number(raw),
                           });
                         }}
-                        placeholder="20…"
+                        placeholder="30…"
                         className="h-10 tabular-nums"
                       />
                     </TableCell>
@@ -228,14 +227,13 @@ export function AeasMetricsSection({
           </div>
         </section>
 
-        {/* 3. Learning style in AEAS (ẩn khi đã hiện chung trong phần ESL) */}
         {!hideLearningStyle ? (
           <section className="max-w-xs">
-            <Label htmlFor="aeas-attention">
-              Thời gian tập trung khi luyện đề AEAS (phút)
+            <Label htmlFor="b1-attention">
+              Thời gian tập trung khi luyện đề B1 (phút)
             </Label>
             <Input
-              id="aeas-attention"
+              id="b1-attention"
               type="number"
               inputMode="numeric"
               min={5}

@@ -31,10 +31,10 @@ export const EXAM_CEFR_LEVELS = [
 export type ExamCefrLevel = (typeof EXAM_CEFR_LEVELS)[number];
 
 export const EXAM_TYPES = [
-  "AEAS",
+  "B1 Preliminary",
+  "Cambridge",
   "ESL",
   "IELTS",
-  "Cambridge",
   "School Test",
   "Khác",
 ] as const;
@@ -56,7 +56,7 @@ export const examLabelSuggestionSchema = z.object({
     .trim()
     .min(1)
     .max(60)
-    .describe("Kỳ thi phù hợp nhất, ví dụ: AEAS, IELTS, ESL, Cambridge, School Test."),
+    .describe("Kỳ thi phù hợp nhất, ví dụ: B1 Preliminary, Cambridge, ESL, IELTS, School Test."),
   skill: z
     .string()
     .trim()
@@ -116,7 +116,7 @@ export const createExamSchema = z.object({
   fileName: z.string().trim().min(1).max(255),
   mimeType: z.enum(EXAM_ALLOWED_MIME_TYPES),
   fileSizeBytes: z.number().int().positive().max(MAX_UPLOAD_BYTES),
-  examType: z.string().trim().min(1).max(60).default("AEAS"),
+  examType: z.string().trim().min(1).max(60).default("B1 Preliminary"),
   skill: z.string().trim().min(1).max(60).default("Mixed"),
   questionType: z.string().trim().max(150).optional(),
   topic: z.string().trim().max(150).optional(),

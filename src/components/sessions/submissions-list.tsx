@@ -74,6 +74,9 @@ function getSectionMetricBadge(sub: SubmissionRow): string | null {
 }
 
 function canReanalyzeSubmission(sub: SubmissionRow): boolean {
+  if (sub.section_kind === "grammar") {
+    return true;
+  }
   if (sub.submission_type === "pdf" || sub.submission_type === "image") {
     return Boolean(sub.storage_path);
   }
@@ -148,11 +151,19 @@ export function SubmissionsList({
           setError(res.error ?? "Không phân tích lại được bài làm bằng AI.");
           return;
         }
-        setNotice(
-          res.mode === "split"
-            ? `AI đã phân tích lại và tách "${sub.title}" thành 3 phần (Từ vựng, Ngữ pháp, Writing).`
-            : `AI đã phân tích lại "${sub.title}".`
-        );
+        if (res.warning) {
+          setNotice(
+            `AI đã phân tích lại "${sub.title}", nhưng chưa tạo xong bộ bài tập PDF: ${res.warning}`
+          );
+        } else {
+          setNotice(
+            res.mode === "split"
+              ? `AI đã phân tích lại và tách "${sub.title}" thành 3 phần (Từ vựng, Ngữ pháp, Writing).`
+              : sub.section_kind === "grammar"
+                ? `Đã tạo bộ bài tập Ngữ pháp kèm 2 file PDF (Đề bài & Đáp án) cho "${sub.title}".`
+                : `AI đã phân tích lại "${sub.title}".`
+          );
+        }
         router.refresh();
       } finally {
         setReloadingId(null);
@@ -242,7 +253,10 @@ export function SubmissionsList({
                                   />
                                   {isReloading
                                     ? "Đang phân tích lại…"
-                                    : "Phân tích lại AI"}
+                                    : sub.section_kind === "grammar" &&
+                                        !hasGrammarPracticeSet(sub)
+                                      ? "Tạo 2 PDF bài tập AI"
+                                      : "Phân tích lại AI"}
                                 </Button>
                               ) : null}
                               {hasWritingGrading(sub) ? (

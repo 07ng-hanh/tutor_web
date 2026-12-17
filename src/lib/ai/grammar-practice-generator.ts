@@ -110,6 +110,27 @@ export function buildGrammarPairsFromWritingErrors(
   }));
 }
 
+export function buildWritingErrorsFromGrammarPairs(
+  items: GrammarPair[]
+): WritingGrammarErrorInput[] {
+  return items
+    .map((item) => {
+      const phrase = item.phrase.trim();
+      const arrowParts = phrase.split(/\s*(?:->|→)\s*/);
+      const quote = (arrowParts[0] ?? phrase).trim();
+      const suggestedFixEn = (arrowParts[1] ?? phrase).trim();
+      return {
+        quote,
+        issueType: "grammar_error",
+        explanationVi: item.meaningVi.trim(),
+        suggestedFixEn,
+        impact: "noticeable_meaning_clear" as const,
+      };
+    })
+    .filter((item) => item.quote.length > 0 && item.explanationVi.length > 0)
+    .slice(0, 8);
+}
+
 export async function generateGrammarPracticeFromWritingErrors({
   studentCode,
   studentName,

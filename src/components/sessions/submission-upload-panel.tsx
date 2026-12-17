@@ -217,7 +217,7 @@ export function SubmissionUploadPanel({
                   id="sub-file-title"
                   value={fileTitle}
                   onChange={(e) => setFileTitle(e.target.value)}
-                  placeholder="Ảnh bài viết tay Paragraph 1 / Đề AEAS Reading…"
+                  placeholder="Ảnh bài viết tay B1 Writing / Đề B1 Preliminary Reading…"
                   className="h-11"
                 />
               </div>

@@ -11,6 +11,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { isB1PrelimSubjectCode } from "@/lib/ai/generate-feedback";
 import { formatIsoDateVN } from "@/lib/date-utils";
 import { fetchSessionWorkspaceData } from "@/lib/queries/tutor-data";
 import { requireOwner } from "@/lib/supabase/auth";
@@ -36,24 +37,24 @@ async function ReviewPageContent({
   const { student, session, subjects, assessments } = data;
   const subjectMap = new Map(subjects.map((s) => [s.id, s]));
 
-  const aeasAssessment =
-    assessments.find(
-      (a) => subjectMap.get(a.subject_id)?.code.toUpperCase() === "AEAS"
+  const b1Assessment =
+    assessments.find((a) =>
+      isB1PrelimSubjectCode(subjectMap.get(a.subject_id)?.code ?? "")
     ) ?? null;
   const eslAssessment =
     assessments.find(
-      (a) => subjectMap.get(a.subject_id)?.code.toUpperCase() !== "AEAS"
+      (a) => !isB1PrelimSubjectCode(subjectMap.get(a.subject_id)?.code ?? "")
     ) ?? null;
 
-  const hasAny = Boolean(eslAssessment || aeasAssessment);
+  const hasAny = Boolean(eslAssessment || b1Assessment);
   const assessmentSubjects = subjects.filter((s) =>
     assessments.some((a) => a.subject_id === s.id)
   );
   const reviewKey = [
     eslAssessment?.id,
     eslAssessment?.updated_at,
-    aeasAssessment?.id,
-    aeasAssessment?.updated_at,
+    b1Assessment?.id,
+    b1Assessment?.updated_at,
   ].join("|");
 
   return (
@@ -78,8 +79,9 @@ async function ReviewPageContent({
           </h1>
           <p className="text-sm text-muted-foreground">
             Rà soát trích dẫn gốc và toàn bộ tham số chung (
-            {assessmentSubjects.map((s) => s.code).join(" + ") || "ESL + AEAS"})
-            trên cùng một trang rồi bấm{" "}
+            {assessmentSubjects.map((s) => s.code).join(" + ") ||
+              "ESL + B1 Preliminary"}
+            ) trên cùng một trang rồi bấm{" "}
             <strong>&ldquo;Duyệt &amp; đưa vào tiến độ&rdquo;</strong>.
           </p>
         </div>
@@ -106,7 +108,7 @@ async function ReviewPageContent({
           <FeedbackReviewClient
             key={reviewKey}
             eslAssessment={eslAssessment}
-            aeasAssessment={aeasAssessment}
+            b1Assessment={b1Assessment}
             subjects={
               assessmentSubjects.length > 0 ? assessmentSubjects : subjects
             }

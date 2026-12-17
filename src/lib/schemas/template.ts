@@ -142,7 +142,7 @@ export const DEFAULT_ESL_TEMPLATE: DefaultSubjectTemplate = {
       expectedGrammar:
         "Tương lai, so sánh, động từ khuyết thiếu, câu điều kiện loại 1 và 2",
       expectedSkills:
-        "Nêu ý kiến, thảo luận; đọc hiểu, viết đoạn ngắn; làm quen đề AEAS",
+        "Nêu ý kiến, thảo luận; đọc hiểu, viết đoạn ngắn; làm quen đề B1 Preliminary (Reading, Listening, Speaking)",
       expectedAssessment:
         "Test giữa khóa: Từ vựng và ngữ pháp GĐ 1–3; Đọc bài ngắn, trả lời câu hỏi; Nghe đoạn hội thoại; Viết đoạn 80–100 từ; Nói 2–3 phút, nêu ý kiến",
     },
@@ -168,18 +168,19 @@ export const DEFAULT_ESL_TEMPLATE: DefaultSubjectTemplate = {
       deliveryMode: "offline",
       expectedVocab: "Bạn bè, mạng xã hội, từ vựng trường lớp",
       expectedGrammar: "Câu ghép, câu phức, mệnh đề quan hệ",
-      expectedSkills: "Thuyết trình ngắn, đồng ý/phản đối, luyện dạng AEAS",
+      expectedSkills:
+        "Thuyết trình ngắn, đồng ý/phản đối, luyện Reading/Listening/Speaking B1 Preliminary",
       expectedAssessment:
-        "Test cuối khóa: Từ vựng và ngữ pháp toàn khóa; Đọc, nghe theo dạng AEAS; Viết đoạn 120–150 từ; Thuyết trình 3 phút và hỏi đáp; So sánh với test đầu vào",
+        "Test cuối khóa: Từ vựng và ngữ pháp toàn khóa; Đọc, nghe, nói chuẩn B1 Preliminary và Writing về nhà; So sánh với test đầu vào",
     },
   ],
 };
 
-export const DEFAULT_AEAS_TEMPLATE: DefaultSubjectTemplate = {
-  code: "AEAS",
-  name: "AEAS Exam Prep",
+export const DEFAULT_B1_PRELIM_TEMPLATE: DefaultSubjectTemplate = {
+  code: "B1_PRELIM",
+  name: "B1 Preliminary (PET)",
   description:
-    "Luyện dạng bài thi AEAS, tốc độ làm bài và điểm số theo từng phần.",
+    "Luyện đề Cambridge B1 Preliminary (PET): ôn từ vựng buổi trước, Reading (32 câu), Listening (25 câu), Speaking trên lớp và giao Writing về nhà.",
   parameters: [
     {
       key: "learning_style",
@@ -188,16 +189,17 @@ export const DEFAULT_AEAS_TEMPLATE: DefaultSubjectTemplate = {
       source: "Giáo viên nhập",
     },
     {
-      key: "aeas_question_types",
-      label: "AEAS question types",
-      valueType: "Dạng đã quen, dạng sai nhiều, tốc độ",
+      key: "b1_question_types",
+      label: "B1 Preliminary question types",
+      valueType:
+        "Dạng đã quen, dạng sai nhiều (Reading Parts 1–6 / Listening Parts 1–4 / Speaking Parts 1–4), tốc độ",
       source: "Luyện đề / Ghi chú",
     },
     {
-      key: "score_by_section",
-      label: "Score by section",
-      valueType: "Số câu đúng/tổng và thời gian theo từng phần",
-      source: "Bài làm AEAS",
+      key: "b1_score_by_section",
+      label: "Score by section (B1 Preliminary)",
+      valueType: "Reading /32, Listening /25, Speaking /30, Writing /20 và thời gian",
+      source: "Bài làm R/L/S trên lớp + Writing về nhà",
     },
   ],
   defaultPhases: [
@@ -208,11 +210,12 @@ export const DEFAULT_AEAS_TEMPLATE: DefaultSubjectTemplate = {
       endDate: "2026-12-27",
       sessionsPerWeek: 4,
       deliveryMode: "offline",
-      expectedVocab: "Làm quen từ vựng AEAS cơ bản (đồng nghĩa/ngữ cảnh)",
-      expectedGrammar: "Cấu trúc câu đơn và thì hiện tại/quá khứ trong bài đọc",
+      expectedVocab: "Ôn từ vựng buổi trước qua FSRS + từ vựng nền tảng B1 Preliminary",
+      expectedGrammar: "Cấu trúc câu đơn và thì hiện tại/quá khứ trong Reading & Writing",
       expectedSkills:
-        "Đánh giá đầu vào Đọc & Nghe dạng AEAS (20p/buổi nếu nền yếu)",
-      expectedAssessment: "Test đầu vào dạng AEAS (Đọc 1–2 bài, Nghe 1–2 đoạn)",
+        "Đánh giá đầu vào Reading (Parts 1–3), Listening (Parts 1–2), Speaking (Parts 1–2); giao Writing ngắn về nhà",
+      expectedAssessment:
+        "Chẩn đoán B1 Preliminary (Reading/Listening/Speaking trên lớp + Writing về nhà)",
     },
     {
       phaseNumber: 2,
@@ -221,10 +224,11 @@ export const DEFAULT_AEAS_TEMPLATE: DefaultSubjectTemplate = {
       endDate: "2027-01-10",
       sessionsPerWeek: 4,
       deliveryMode: "offline",
-      expectedVocab: "Từ vựng chủ đề sinh hoạt, du lịch, sức khỏe",
-      expectedGrammar: "Nhận diện lỗi câu và liên từ cơ bản",
-      expectedSkills: "Nghe lấy ý chính, đọc skimming/scanning theo từng dạng",
-      expectedAssessment: "Quiz từ vựng AEAS + mini drill Đọc/Nghe",
+      expectedVocab: "Ôn từ vựng buổi trước + chủ đề sinh hoạt, du lịch, sức khỏe",
+      expectedGrammar: "Sửa lỗi thì & trật tự từ trích từ bài Writing về nhà",
+      expectedSkills:
+        "Reading Parts 1–5, Listening Parts 1–3 (Gap Fill), Speaking Part 2 miêu tả ảnh; Writing Part 1 Email về nhà",
+      expectedAssessment: "Chữa bài Writing về nhà + mini test Reading/Listening B1",
     },
     {
       phaseNumber: 3,
@@ -233,12 +237,13 @@ export const DEFAULT_AEAS_TEMPLATE: DefaultSubjectTemplate = {
       endDate: "2027-01-28",
       sessionsPerWeek: 4,
       deliveryMode: "offline",
-      expectedVocab: "Từ vựng sách trường, môi trường, công nghệ",
+      expectedVocab: "Ôn từ vựng buổi trước + từ vựng sách trường, môi trường, công nghệ",
       expectedGrammar:
-        "So sánh, động từ khuyết thiếu, câu điều kiện trong bài đọc viết",
-      expectedSkills: "Làm quen đầy đủ dạng đề AEAS, viết đoạn 80–100 từ",
+        "So sánh, động từ khuyết thiếu, câu điều kiện trong Part 6 & Writing",
+      expectedSkills:
+        "Làm trọn bộ Reading (32 câu), Listening (25 câu), Speaking Parts 1–4 trên lớp; Writing Part 1/2 về nhà",
       expectedAssessment:
-        "Test giữa khóa: Đọc bài ngắn, Nghe hội thoại, Viết 80–100 từ, Nói 2–3 phút",
+        "Test giữa khóa B1 Preliminary (Reading + Listening + Speaking + Writing về nhà)",
     },
     {
       phaseNumber: 4,
@@ -247,10 +252,11 @@ export const DEFAULT_AEAS_TEMPLATE: DefaultSubjectTemplate = {
       endDate: "2027-02-14",
       sessionsPerWeek: 4,
       deliveryMode: "online",
-      expectedVocab: "Ôn từ vựng GĐ 1–3 và từ lỗi hay sai",
-      expectedGrammar: "Sửa lỗi lặp từ test giữa khóa",
-      expectedSkills: "Luyện online bài đọc & nghe ngắn giữ nhịp",
-      expectedAssessment: "Quiz ôn tập lỗi sai giữa khóa",
+      expectedVocab: "Ôn từ vựng buổi trước và các từ hay sai",
+      expectedGrammar: "Luyện sửa các lỗi ngữ pháp lặp lại từ Writing về nhà",
+      expectedSkills:
+        "Luyện online Reading, Listening, Speaking phản xạ nhanh; giao Writing về nhà nhẹ",
+      expectedAssessment: "Quiz ôn tập lỗi sai giữa khóa (Reading + Listening + Speaking + Writing)",
     },
     {
       phaseNumber: 5,
@@ -259,11 +265,12 @@ export const DEFAULT_AEAS_TEMPLATE: DefaultSubjectTemplate = {
       endDate: "2027-03-01",
       sessionsPerWeek: 4,
       deliveryMode: "offline",
-      expectedVocab: "Từ vựng học thuật & trường lớp nâng cao",
-      expectedGrammar: "Câu ghép, câu phức, mệnh đề quan hệ",
-      expectedSkills: "Luyện dạng AEAS chuẩn thời gian; viết đoạn 120–150 từ",
+      expectedVocab: "Ôn từ vựng buổi trước + collocation và phrasal verbs B1 nâng cao",
+      expectedGrammar: "Câu ghép, câu phức, mệnh đề quan hệ trong Writing & Open Cloze",
+      expectedSkills:
+        "Full test B1 Preliminary Reading/Listening/Speaking chuẩn thời gian; chấm STRICT Writing về nhà",
       expectedAssessment:
-        "Test cuối khóa theo dạng AEAS + so sánh với đầu vào",
+        "Test cuối khóa chuẩn B1 Preliminary (Reading /32, Listening /25, Speaking /30, Writing /20)",
     },
   ],
 };

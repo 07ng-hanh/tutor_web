@@ -174,7 +174,7 @@ export function buildPhaseReportDraftContent({
       "Phụ huynh nhắc em ôn từ vựng 10–15 phút mỗi tối trước khi ngủ và khuyến khích em kể lại ngắn gọn 2–3 câu tiếng Anh về một hoạt động trong ngày.",
     nextTwoWeeksPlan:
       nextPlanParts.join("\n") ||
-      "Duy trì lịch học 2–3 buổi/tuần, củng cố nền tảng ESL và tăng dần bài luyện theo thời gian thực cho các dạng AEAS.",
+      "Duy trì lịch học đều đặn: ôn từ vựng buổi trước, luyện Reading/Listening/Speaking B1 Preliminary trên lớp và hoàn thành Writing về nhà.",
   };
 
   return {

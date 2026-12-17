@@ -254,7 +254,10 @@ export async function fetchDashboardData(
       if (subject.code === "ESL" && metrics.levels && typeof metrics.levels === "object") {
         const lv = metrics.levels as Record<string, string>;
         actualSummary = `L:${lv.listening ?? "?"} S:${lv.speaking ?? "?"} R:${lv.reading ?? "?"} W:${lv.writing ?? "?"}`;
-      } else if (subject.code === "AEAS" && Array.isArray(metrics.scoreBySection)) {
+      } else if (
+        (subject.code === "B1_PRELIM" || subject.code === "AEAS") &&
+        Array.isArray(metrics.scoreBySection)
+      ) {
         const sections = metrics.scoreBySection as Array<{
           section?: string;
           correct?: number;
@@ -264,8 +267,8 @@ export async function fetchDashboardData(
         const totalMax = sections.reduce((acc, item) => acc + (item.total ?? 0), 0);
         actualSummary =
           totalMax > 0
-            ? `${totalCorrect}/${totalMax} câu (${Math.round((totalCorrect / totalMax) * 100)}%)`
-            : "Đã duyệt đánh giá AEAS";
+            ? `${totalCorrect}/${totalMax} (${Math.round((totalCorrect / totalMax) * 100)}%)`
+            : "Đã duyệt đánh giá B1 Preliminary";
       } else {
         actualSummary = "Đã lưu đánh giá đã duyệt";
       }

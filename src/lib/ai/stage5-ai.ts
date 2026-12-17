@@ -38,12 +38,12 @@ export async function generateErrorDrillWithAi({
     .join("\n");
 
   const instructions = [
-    "Bạn là chuyên gia thiết kế bài luyện tập ESL & AEAS cho giáo viên dạy kèm 1-1.",
+    "Bạn là chuyên gia thiết kế bài luyện tập ESL & Cambridge B1 Preliminary cho giáo viên dạy kèm 1-1.",
     "Nhiệm vụ: từ danh sách lỗi lặp lại của học sinh, tạo một phiếu bài tập ngắn gọn, tập trung sửa đúng các lỗi đó.",
     "QUY TẮC BẮT BUỘC:",
     `1. Tuyệt đối chỉ gọi học sinh là ${studentCode}, không nhắc tên thật.`,
     "2. Giải thích và hướng dẫn viết bằng tiếng Việt rõ ràng; toàn bộ câu hỏi bài tập (promptEn) và đáp án (answerKey) viết bằng tiếng Anh chuẩn trình độ.",
-    "3. Kết hợp đa dạng dạng bài phù hợp (Error Correction, Fill-in-the-blank, Sentence Transformation, Pronunciation Minimal Pair / Stress, AEAS Cloze).",
+    "3. Kết hợp đa dạng dạng bài phù hợp (Error Correction, Fill-in-the-blank, Sentence Transformation, Pronunciation Minimal Pair / Stress, B1 Open Cloze).",
     `4. Tạo đúng ${exerciseCount} câu hỏi, mỗi câu gắn rõ targetErrorPattern tương ứng.`,
   ].join("\n");
 
@@ -154,8 +154,8 @@ export async function extractTextbookVocabWithAi({
   }
 
   const instructions = [
-    "Bạn là trợ lý chuyên môn ESL/AEAS giúp giáo viên trích xuất từ vựng tiếng Anh từ ảnh chụp hoặc đoạn văn sách giáo khoa ở trường.",
-    "Nhiệm vụ: chọn 8–20 từ hoặc cụm từ tiếng Anh quan trọng nhất (ưu tiên từ học thuật, động từ/cụm động từ, tính từ, collocation từ A2 đến B2 phù hợp luyện ESL/AEAS), gắn mức CEFR chính xác.",
+    "Bạn là trợ lý chuyên môn ESL & B1 Preliminary giúp giáo viên trích xuất từ vựng tiếng Anh từ ảnh chụp hoặc đoạn văn sách giáo khoa ở trường.",
+    "Nhiệm vụ: chọn 8–20 từ hoặc cụm từ tiếng Anh quan trọng nhất (ưu tiên từ học thuật, động từ/cụm động từ, tính từ, collocation từ A2 đến B1+ phù hợp luyện ESL/B1 Preliminary), gắn mức CEFR chính xác.",
     "QUY TẮC BẮT BUỘC:",
     "- `word`: giữ nguyên tiếng Anh chuẩn (dạng nguyên thể hoặc cụm từ chuẩn).",
     "- `partOfSpeech`: ghi gọn bằng tiếng Anh (noun, verb, adj, adv, phrase).",

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import {
-  aeasMetricsSchema,
+  b1PrelimMetricsSchema,
   eslMetricsSchema,
 } from "@/lib/schemas/assessment";
 
@@ -31,15 +31,15 @@ export const eslEvidenceSchema = z.object({
 
 export type EslEvidence = z.infer<typeof eslEvidenceSchema>;
 
-export const aeasEvidenceSchema = z.object({
+export const b1EvidenceSchema = z.object({
   learningStyle: evidenceItemSchema,
   questionTypes: evidenceItemSchema,
   scoreBySection: evidenceItemSchema,
 });
 
-export type AeasEvidence = z.infer<typeof aeasEvidenceSchema>;
+export type B1Evidence = z.infer<typeof b1EvidenceSchema>;
 
-/** Bộ trích dẫn gộp chung 10 nhóm tham số cho cả buổi học ESL + AEAS. */
+/** Bộ trích dẫn gộp chung 10 nhóm tham số cho cả buổi học ESL + B1 Preliminary. */
 export const combinedEvidenceSchema = z.object({
   levels: evidenceItemSchema,
   vocabulary: evidenceItemSchema,
@@ -64,18 +64,18 @@ export const eslAiFeedbackSchema = z.object({
 
 export type EslAiFeedback = z.infer<typeof eslAiFeedbackSchema>;
 
-export const aeasAiFeedbackSchema = z.object({
-  metrics: aeasMetricsSchema,
-  evidence: aeasEvidenceSchema,
+export const b1AiFeedbackSchema = z.object({
+  metrics: b1PrelimMetricsSchema,
+  evidence: b1EvidenceSchema,
   ocrTranscripts: z.array(ocrExtractSchema),
   summary: z.string().trim().min(1),
 });
 
-export type AeasAiFeedback = z.infer<typeof aeasAiFeedbackSchema>;
+export type B1AiFeedback = z.infer<typeof b1AiFeedbackSchema>;
 
 export const combinedSessionAiFeedbackSchema = z.object({
   eslMetrics: eslMetricsSchema,
-  aeasMetrics: aeasMetricsSchema,
+  b1Metrics: b1PrelimMetricsSchema,
   evidence: combinedEvidenceSchema,
   ocrTranscripts: z.array(ocrExtractSchema),
   summary: z.string().trim().min(1),
@@ -94,9 +94,9 @@ export const reviewSessionFeedbackInputSchema = z.object({
   studentId: z.string().uuid(),
   sessionId: z.string().uuid(),
   eslAssessmentId: z.string().uuid().nullable(),
-  aeasAssessmentId: z.string().uuid().nullable(),
+  b1AssessmentId: z.string().uuid().nullable(),
   eslMetrics: eslMetricsSchema.nullable(),
-  aeasMetrics: aeasMetricsSchema.nullable(),
+  b1Metrics: b1PrelimMetricsSchema.nullable(),
   summary: z.string().trim().max(3000),
 });
 

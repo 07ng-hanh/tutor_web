@@ -238,7 +238,7 @@ export type NoteCategory =
   | "writing"
   | "vocab"
   | "grammar"
-  | "aeas"
+  | "b1_prelim"
   | "homework";
 
 export interface NoteRow {
@@ -305,8 +305,11 @@ export type ErrorItemCategory =
   | "grammar"
   | "vocab"
   | "pronunciation"
+  | "reading"
+  | "listening"
+  | "speaking"
   | "writing"
-  | "aeas"
+  | "b1_prelim"
   | "fluency";
 
 export type ErrorItemStatus = "active" | "improving" | "resolved";
