@@ -11,13 +11,13 @@ import {
   type UserModelMessage,
 } from "ai";
 import type { z } from "zod";
-import { runDeepSeekStructuredOutput } from "@/lib/ai/deepseek-client";
+import { runOpenRouterStructuredOutput } from "@/lib/ai/openrouter-client";
 import {
   DEFAULT_GEMINI_MODEL,
-  getDeepSeekApiKey,
   getGeminiApiKey,
   getGeminiModel,
   getGeminiThinkingLevel,
+  getOpenRouterApiKey,
   normalizeGeminiModelId,
   type GeminiThinkingLevel,
 } from "@/lib/env";
@@ -242,36 +242,36 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
   schema: T;
 }): Promise<{ output: z.infer<T>; modelUsed: string }> {
   const apiKey = getGeminiApiKey();
-  const hasDeepSeek = Boolean(getDeepSeekApiKey());
+  const hasOpenRouter = Boolean(getOpenRouterApiKey());
 
   if (!apiKey) {
-    if (hasDeepSeek) {
-      return runDeepSeekStructuredOutput({ instructions, messages, schema });
+    if (hasOpenRouter) {
+      return runOpenRouterStructuredOutput({ instructions, messages, schema });
     }
     throw new Error(
-      "Thiếu biến môi trường GOOGLE_GENERATIVE_AI_API_KEY (hoặc DEEPSEEK_API_KEY) trong Vercel hoặc .env.local."
+      "Thiếu biến môi trường GOOGLE_GENERATIVE_AI_API_KEY (hoặc OPENROUTER) trong Vercel hoặc .env.local."
     );
   }
 
   const fallbackOrThrow = async (
     geminiErr: Error
   ): Promise<{ output: z.infer<T>; modelUsed: string }> => {
-    if (!getDeepSeekApiKey()) {
+    if (!getOpenRouterApiKey()) {
       throw geminiErr;
     }
     try {
-      return await runDeepSeekStructuredOutput({
+      return await runOpenRouterStructuredOutput({
         instructions,
         messages,
         schema,
       });
-    } catch (deepSeekErr) {
-      const dsMsg =
-        deepSeekErr instanceof Error
-          ? deepSeekErr.message
-          : String(deepSeekErr);
+    } catch (openRouterErr) {
+      const orMsg =
+        openRouterErr instanceof Error
+          ? openRouterErr.message
+          : String(openRouterErr);
       throw new Error(
-        `${geminiErr.message} | Đã tự động chuyển sang DeepSeek nhưng cũng chưa xử lý được: ${dsMsg}`
+        `${geminiErr.message} | Đã tự động chuyển sang OpenRouter (bản miễn phí) nhưng cũng chưa xử lý được: ${orMsg}`
       );
     }
   };
@@ -379,8 +379,12 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
   }
 
   // Wave-2 recovery: nếu toàn bộ chuỗi model vừa gặp spike quá tải/503 tạm thời
-  // và tổng thời gian còn thoải mái, nghỉ ngắn 1.5s+jitter rồi thử lại các model nhẹ.
-  if (hadTransientError && Date.now() - startedAt < WAVE2_BUDGET_MS) {
+  // và chưa cấu hình OpenRouter dự phòng, nghỉ ngắn rồi thử lại các model nhẹ.
+  if (
+    !hasOpenRouter &&
+    hadTransientError &&
+    Date.now() - startedAt < WAVE2_BUDGET_MS
+  ) {
     const jitterMs = Math.floor(Math.random() * 400);
     await sleep(1500 + jitterMs);
 

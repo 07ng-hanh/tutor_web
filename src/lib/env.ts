@@ -64,24 +64,33 @@ export function getGeminiThinkingLevel(): GeminiThinkingLevel {
   return DEFAULT_GEMINI_THINKING_LEVEL;
 }
 
-export const DEFAULT_DEEPSEEK_MODEL = "deepseek-chat";
+export const DEFAULT_OPENROUTER_MODEL = "openrouter/free";
 
-export function getDeepSeekApiKey(): string | null {
-  const key = process.env.DEEPSEEK_API_KEY?.trim();
+export function isFreeOpenRouterModel(modelId: string): boolean {
+  const trimmed = modelId.trim();
+  return trimmed === DEFAULT_OPENROUTER_MODEL || trimmed.endsWith(":free");
+}
+
+export function getOpenRouterApiKey(): string | null {
+  const key =
+    process.env.OPENROUTER?.trim() || process.env.OPENROUTER_API_KEY?.trim();
   return key && key.length > 0 ? key : null;
 }
 
-export function getDeepSeekModel(): string {
-  const raw = process.env.DEEPSEEK_MODEL?.trim();
-  return raw && raw.length > 0 ? raw : DEFAULT_DEEPSEEK_MODEL;
+export function getOpenRouterModel(): string {
+  const raw = process.env.OPENROUTER_MODEL?.trim();
+  if (raw && raw.length > 0 && isFreeOpenRouterModel(raw)) {
+    return raw;
+  }
+  return DEFAULT_OPENROUTER_MODEL;
 }
 
-export function isDeepSeekConfigured(): boolean {
-  return Boolean(getDeepSeekApiKey());
+export function isOpenRouterConfigured(): boolean {
+  return Boolean(getOpenRouterApiKey());
 }
 
 export function isAiConfigured(): boolean {
-  return Boolean(getGeminiApiKey() || getDeepSeekApiKey());
+  return Boolean(getGeminiApiKey() || getOpenRouterApiKey());
 }
 
 export function isGeminiConfigured(): boolean {
@@ -94,7 +103,7 @@ export function getEnvConfigStatus(): {
   hasOwnerEmail: boolean;
   hasGeminiApiKey: boolean;
   hasGeminiModel: boolean;
-  hasDeepSeekApiKey: boolean;
+  hasOpenRouterApiKey: boolean;
 } {
   return {
     hasSupabaseUrl: Boolean(getSupabaseUrl()),
@@ -102,6 +111,6 @@ export function getEnvConfigStatus(): {
     hasOwnerEmail: Boolean(getOwnerEmail()),
     hasGeminiApiKey: Boolean(getGeminiApiKey()),
     hasGeminiModel: Boolean(process.env.GEMINI_MODEL?.trim()),
-    hasDeepSeekApiKey: Boolean(getDeepSeekApiKey()),
+    hasOpenRouterApiKey: Boolean(getOpenRouterApiKey()),
   };
 }

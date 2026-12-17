@@ -94,10 +94,10 @@ export function GenerateFeedbackCard({
       <CardContent className="flex flex-col gap-4">
         {!geminiConfigured ? (
           <Alert>
-            <AlertTitle>Chưa cấu hình API key Gemini</AlertTitle>
+            <AlertTitle>Chưa cấu hình API key AI</AlertTitle>
             <AlertDescription>
               Cần khai báo <code>GOOGLE_GENERATIVE_AI_API_KEY</code> (hoặc{" "}
-              <code>DEEPSEEK_API_KEY</code> dự phòng) và tùy chọn{" "}
+              <code>OPENROUTER</code> bản miễn phí dự phòng) và tùy chọn{" "}
               <code>GEMINI_MODEL=gemini-4-hydrogen</code> trong{" "}
               <code>.env.local</code> hoặc Vercel Environment Variables trước
               khi phân tích bằng AI.

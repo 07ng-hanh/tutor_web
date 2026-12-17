@@ -180,7 +180,7 @@ export function FeedbackReviewClient({
             : "Bản nháp chờ duyệt (Chưa tính vào tiến độ)"}
         </Badge>
         <Badge variant="secondary">
-          {isFromAi ? "Nguồn: AI (Gemini / DeepSeek)" : "Nguồn: Thủ công"}
+          {isFromAi ? "Nguồn: AI (Gemini / OpenRouter)" : "Nguồn: Thủ công"}
         </Badge>
       </div>
 
