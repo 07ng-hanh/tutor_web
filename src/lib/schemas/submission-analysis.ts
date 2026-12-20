@@ -107,10 +107,31 @@ export type FullSubmissionExtraction = z.infer<
   typeof fullSubmissionExtractionSchema
 >;
 
+export const vocabPracticeQuestionSchema = z.object({
+  number: z.number().int().min(1),
+  targetWord: z.string().trim().min(1),
+  promptEn: z.string().trim().min(1),
+  options: z.array(z.string().trim().min(1)).length(4),
+  answerEn: z.string().trim().min(1),
+  explanationVi: z.string().trim().min(1),
+});
+
+export type VocabPracticeQuestion = z.infer<
+  typeof vocabPracticeQuestionSchema
+>;
+
+export const vocabPracticeSetSchema = z.object({
+  questions: z.array(vocabPracticeQuestionSchema),
+  generatedAt: z.string().optional(),
+});
+
+export type VocabPracticeSet = z.infer<typeof vocabPracticeSetSchema>;
+
 export const vocabSectionAnalysisSchema = z.object({
   found: z.boolean(),
   items: z.array(vocabPairSchema),
   summaryVi: z.string(),
+  practiceSet: vocabPracticeSetSchema.nullable().optional(),
 });
 
 export type VocabSectionAnalysis = z.infer<typeof vocabSectionAnalysisSchema>;

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   deleteSubmissionAction,
+  generateVocabPracticeAction,
   getSubmissionSignedUrlAction,
   reanalyzeSubmissionAction,
   regradeWritingSubmissionAction,
@@ -66,6 +67,7 @@ export function SubmissionDetailDialog({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isReloading, setIsReloading] = useState(false);
+  const [isGeneratingVocab, setIsGeneratingVocab] = useState(false);
   const [copied, setCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -189,6 +191,31 @@ export function SubmissionDetailDialog({
     });
   }
 
+  function handleGenerateVocabPractice() {
+    setError(null);
+    setNotice(null);
+    setIsGeneratingVocab(true);
+    startTransition(async () => {
+      try {
+        const res = await generateVocabPracticeAction({
+          submissionId: submission.id,
+          studentId,
+          sessionId,
+        });
+        if (!res.ok) {
+          setError(res.error ?? "Không tạo được 2 file PDF bài tập Từ vựng.");
+          return;
+        }
+        setNotice(
+          `Đã tạo bộ bài tập Từ vựng (${res.questionCount ?? 0} câu đã xáo trộn) và 2 file PDF (Đề bài & Đáp án).`
+        );
+        router.refresh();
+      } finally {
+        setIsGeneratingVocab(false);
+      }
+    });
+  }
+
   function handleReanalyzeFile() {
     setError(null);
     setNotice(null);
@@ -250,6 +277,60 @@ export function SubmissionDetailDialog({
           <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
             <DialogTitle className="text-base">{submission.title}</DialogTitle>
             <div className="flex flex-wrap items-center gap-2">
+              {parsedVocab?.success && parsedVocab.data.items.length > 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={isPending || isReloading || isGeneratingVocab}
+                  onClick={handleGenerateVocabPractice}
+                  className="min-h-9 cursor-pointer text-xs"
+                >
+                  <Sparkles
+                    data-icon="inline-start"
+                    aria-hidden="true"
+                    className={isGeneratingVocab ? "animate-pulse" : undefined}
+                  />
+                  {isGeneratingVocab
+                    ? "Đang tạo 2 PDF…"
+                    : parsedVocab.data.practiceSet &&
+                        parsedVocab.data.practiceSet.questions.length > 0
+                      ? "Xáo trộn & tạo lại 2 PDF"
+                      : "Tạo 2 PDF bài tập AI"}
+                </Button>
+              ) : null}
+              {parsedVocab?.success &&
+              parsedVocab.data.practiceSet &&
+              parsedVocab.data.practiceSet.questions.length > 0 ? (
+                <>
+                  <a
+                    href={`/api/submissions/${submission.id}/vocab-pdf?type=exercises`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                      className: "min-h-9 cursor-pointer text-xs",
+                    })}
+                  >
+                    <FileDown data-icon="inline-start" aria-hidden="true" />
+                    PDF Đề bài
+                  </a>
+                  <a
+                    href={`/api/submissions/${submission.id}/vocab-pdf?type=answers`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                      className: "min-h-9 cursor-pointer text-xs",
+                    })}
+                  >
+                    <FileCheck2 data-icon="inline-start" aria-hidden="true" />
+                    PDF Đáp án
+                  </a>
+                </>
+              ) : null}
               {parsedGrammar?.success &&
               parsedGrammar.data.practiceSet &&
               parsedGrammar.data.practiceSet.questions.length > 0 ? (
@@ -409,6 +490,53 @@ export function SubmissionDetailDialog({
                   </div>
                   <Textarea rows={3} readOnly value={pairString} className="text-xs font-mono" />
                 </div>
+              ) : null}
+
+              {parsedVocab.data.practiceSet &&
+              parsedVocab.data.practiceSet.questions.length > 0 ? (
+                <div className="flex flex-col gap-2 rounded-lg border bg-muted/25 p-3">
+                  <p className="text-xs font-semibold text-foreground">
+                    Bộ bài tập Từ vựng A2+/B1 (
+                    {parsedVocab.data.practiceSet.questions.length} câu · đã xáo
+                    trộn thứ tự — 2 file PDF: Đề bài &amp; Đáp án)
+                  </p>
+                  <ul className="flex flex-col gap-1.5 text-xs">
+                    {parsedVocab.data.practiceSet.questions
+                      .slice(0, 5)
+                      .map((q) => (
+                        <li
+                          key={q.number}
+                          className="rounded-md border bg-card px-2.5 py-2"
+                        >
+                          <p className="font-medium text-foreground" translate="no">
+                            {q.number}. {q.promptEn}
+                          </p>
+                          <p
+                            className="mt-1 text-[11px] text-muted-foreground"
+                            translate="no"
+                          >
+                            {q.options.join("   ")}
+                          </p>
+                        </li>
+                      ))}
+                  </ul>
+                  {parsedVocab.data.practiceSet.questions.length > 5 ? (
+                    <p className="text-[11px] text-muted-foreground">
+                      Hiển thị 5 / {parsedVocab.data.practiceSet.questions.length}{" "}
+                      câu — bấm <strong>PDF Đề bài</strong> /{" "}
+                      <strong>PDF Đáp án</strong> ở góc trên để xem đầy đủ.
+                    </p>
+                  ) : null}
+                </div>
+              ) : parsedVocab.data.items.length > 0 ? (
+                <Alert>
+                  <AlertDescription className="text-xs">
+                    Chưa có 2 file PDF bài tập Từ vựng (Đề bài &amp; Đáp án).
+                    Bấm nút <strong>Tạo 2 PDF bài tập AI</strong> ở góc trên để
+                    sinh bộ câu trắc nghiệm A2+/B1 (mỗi từ 1 câu, 4 đáp án lấy
+                    từ danh sách, xáo trộn thứ tự).
+                  </AlertDescription>
+                </Alert>
               ) : null}
             </div>
           ) : null}

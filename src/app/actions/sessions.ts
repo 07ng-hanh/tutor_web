@@ -8,6 +8,7 @@ import {
   extractGrammarErrorsFromWritingGrading,
   generateGrammarPracticeFromWritingErrors,
 } from "@/lib/ai/grammar-practice-generator";
+import { generateVocabPracticeFromItems } from "@/lib/ai/vocab-practice-generator";
 import {
   analyzeUploadedSubmissionFile,
   gradeWritingStrictlyWithRubric,
@@ -23,10 +24,13 @@ import {
   reanalyzeSubmissionSchema,
   regradeWritingSubmissionSchema,
   updateSubmissionFeedbackSchema,
+  vocabSectionAnalysisSchema,
   writingSectionAnalysisSchema,
   type B1WriteGrading,
   type GrammarPair,
   type GrammarPracticeSet,
+  type VocabPair,
+  type VocabPracticeSet,
 } from "@/lib/schemas/submission-analysis";
 import {
   appendSessionNoteSchema,
@@ -673,6 +677,166 @@ function buildGrammarFeedbackWithPractice(
   return base;
 }
 
+function buildVocabFeedbackWithPractice(
+  items: VocabPair[],
+  summaryVi: string,
+  practiceSet: VocabPracticeSet | null | undefined
+): string {
+  const base = buildDefaultVocabComment(items, summaryVi);
+  if (practiceSet && practiceSet.questions.length > 0) {
+    return `${base} Đã tạo bộ bài tập từ vựng (${practiceSet.questions.length} câu trắc nghiệm đã xáo trộn · 2 file PDF đề + đáp án).`;
+  }
+  return base;
+}
+
+async function tryBuildVocabPractice({
+  studentCode,
+  studentName,
+  items,
+  throwOnError = false,
+}: {
+  studentCode: string;
+  studentName: string;
+  items: VocabPair[];
+  throwOnError?: boolean;
+}): Promise<{
+  practiceSet: VocabPracticeSet | null;
+  modelUsed?: string;
+  warning?: string;
+}> {
+  if (items.length === 0) {
+    return { practiceSet: null };
+  }
+  try {
+    const { practiceSet, modelUsed } = await generateVocabPracticeFromItems({
+      studentCode,
+      studentName,
+      items,
+    });
+    return { practiceSet, modelUsed };
+  } catch (err) {
+    if (throwOnError) {
+      throw err;
+    }
+    const msg =
+      err instanceof Error
+        ? err.message
+        : "Chưa sinh được bộ câu hỏi Từ vựng.";
+    return { practiceSet: null, warning: msg };
+  }
+}
+
+export async function generateVocabPracticeAction(rawInput: unknown): Promise<{
+  ok: boolean;
+  questionCount?: number;
+  modelUsed?: string;
+  error?: string;
+}> {
+  try {
+    const parsed = reanalyzeSubmissionSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error:
+          parsed.error.issues[0]?.message ??
+          "Dữ liệu yêu cầu tạo bài tập Từ vựng không hợp lệ.",
+      };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
+
+    const [{ data: student }, { data: submissionRaw }] = await Promise.all([
+      supabase
+        .from("students")
+        .select("id, student_code, full_name")
+        .eq("id", input.studentId)
+        .eq("owner_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("submissions")
+        .select("*")
+        .eq("id", input.submissionId)
+        .eq("student_id", input.studentId)
+        .eq("session_id", input.sessionId)
+        .eq("owner_id", userId)
+        .maybeSingle(),
+    ]);
+
+    if (!student || !submissionRaw) {
+      return { ok: false, error: "Không tìm thấy bài làm hoặc học sinh." };
+    }
+
+    const submission = submissionRaw as SubmissionRow;
+    if (submission.section_kind !== "vocabulary") {
+      return {
+        ok: false,
+        error: "Chỉ hỗ trợ tạo 2 PDF bài tập trắc nghiệm cho mục Từ vựng.",
+      };
+    }
+
+    const parsedVocab = vocabSectionAnalysisSchema.safeParse(
+      submission.ai_analysis
+    );
+    const items = parsedVocab.success ? parsedVocab.data.items : [];
+    if (items.length === 0) {
+      return {
+        ok: false,
+        error:
+          "Mục Từ vựng này chưa có danh sách từ nào để tạo bài tập. Hãy phân tích AI tài liệu trước.",
+      };
+    }
+
+    const { practiceSet, modelUsed } = await generateVocabPracticeFromItems({
+      studentCode: student.student_code,
+      studentName: student.full_name,
+      items,
+    });
+
+    const summaryVi = parsedVocab.success ? parsedVocab.data.summaryVi : "";
+    const { error: updateErr } = await supabase
+      .from("submissions")
+      .update({
+        ai_analysis: {
+          found: true,
+          items,
+          summaryVi,
+          practiceSet,
+        },
+        teacher_feedback: buildVocabFeedbackWithPractice(
+          items,
+          summaryVi,
+          practiceSet
+        ),
+      })
+      .eq("id", submission.id)
+      .eq("owner_id", userId);
+
+    if (updateErr) {
+      return {
+        ok: false,
+        error: `Không lưu được bộ bài tập Từ vựng: ${updateErr.message}`,
+      };
+    }
+
+    revalidatePath(`/students/${input.studentId}`);
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    return {
+      ok: true,
+      questionCount: practiceSet.questions.length,
+      modelUsed,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Không tạo được 2 file PDF bài tập Từ vựng.",
+    };
+  }
+}
+
 async function tryBuildPracticeFromWriting({
   studentCode,
   studentName,
@@ -946,13 +1110,22 @@ async function buildSplitSectionRows({
     resolveSectionFile("writing", extraction.writing.pageNumbers),
   ]);
 
-  const writingPractice = writingGrading
-    ? await tryBuildPracticeFromWriting({
-        studentCode,
-        studentName,
-        writingGrading,
-      })
-    : { writingGrammarItems: [], practiceSet: null };
+  const [writingPractice, vocabPractice] = await Promise.all([
+    writingGrading
+      ? tryBuildPracticeFromWriting({
+          studentCode,
+          studentName,
+          writingGrading,
+        })
+      : Promise.resolve({ writingGrammarItems: [], practiceSet: null }),
+    extraction.vocabulary.items.length > 0
+      ? tryBuildVocabPractice({
+          studentCode,
+          studentName,
+          items: extraction.vocabulary.items,
+        })
+      : Promise.resolve({ practiceSet: null }),
+  ]);
 
   const mergedGrammarItems = mergeGrammarPairs(
     extraction.grammar.items,
@@ -990,10 +1163,12 @@ async function buildSplitSectionRows({
         found: extraction.vocabulary.found,
         items: extraction.vocabulary.items,
         summaryVi: extraction.vocabulary.summaryVi,
+        practiceSet: vocabPractice.practiceSet,
       },
-      teacher_feedback: buildDefaultVocabComment(
+      teacher_feedback: buildVocabFeedbackWithPractice(
         extraction.vocabulary.items,
-        extraction.vocabulary.summaryVi
+        extraction.vocabulary.summaryVi,
+        vocabPractice.practiceSet
       ),
     },
     {
@@ -1250,6 +1425,58 @@ export async function reanalyzeSubmissionAction(rawInput: unknown): Promise<{
       return { ok: false, error: "Không hỗ trợ phân tích AI cho tệp âm thanh." };
     }
 
+    if (submission.section_kind === "vocabulary" && !submission.storage_path) {
+      const existingVocab = vocabSectionAnalysisSchema.safeParse(
+        submission.ai_analysis
+      );
+      const savedItems = existingVocab.success ? existingVocab.data.items : [];
+      if (savedItems.length === 0) {
+        return {
+          ok: false,
+          error:
+            "Mục Từ vựng này chưa có danh sách từ nào để tạo 2 file PDF bài tập.",
+        };
+      }
+
+      const { practiceSet, modelUsed } = await generateVocabPracticeFromItems({
+        studentCode: student.student_code,
+        studentName: student.full_name,
+        items: savedItems,
+      });
+
+      const nextSummary = existingVocab.success
+        ? existingVocab.data.summaryVi
+        : "";
+      const { error: updateErr } = await supabase
+        .from("submissions")
+        .update({
+          ai_analysis: {
+            found: true,
+            items: savedItems,
+            summaryVi: nextSummary,
+            practiceSet,
+          },
+          teacher_feedback: buildVocabFeedbackWithPractice(
+            savedItems,
+            nextSummary,
+            practiceSet
+          ),
+        })
+        .eq("id", submission.id)
+        .eq("owner_id", userId);
+
+      if (updateErr) {
+        return {
+          ok: false,
+          error: `Không lưu được bộ bài tập Từ vựng: ${updateErr.message}`,
+        };
+      }
+
+      revalidatePath(`/students/${input.studentId}`);
+      revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+      return { ok: true, mode: "updated", modelUsed };
+    }
+
     if (submission.section_kind === "grammar" && !submission.storage_path) {
       const { data: latestWriting } = await supabase
         .from("submissions")
@@ -1479,6 +1706,26 @@ export async function reanalyzeSubmissionAction(rawInput: unknown): Promise<{
           extraction.vocabulary.pageNumbers,
           totalPages
         );
+        const existingVocabParsed = vocabSectionAnalysisSchema.safeParse(
+          submission.ai_analysis
+        );
+        const preservedPracticeSet = existingVocabParsed.success
+          ? existingVocabParsed.data.practiceSet ?? null
+          : null;
+
+        const vocabPractice =
+          extraction.vocabulary.items.length > 0
+            ? await tryBuildVocabPractice({
+                studentCode: student.student_code,
+                studentName: student.full_name,
+                items: extraction.vocabulary.items,
+              })
+            : { practiceSet: null, warning: undefined };
+
+        const nextPracticeSet =
+          vocabPractice.practiceSet ?? preservedPracticeSet;
+        secondaryWarning = vocabPractice.warning;
+
         const { error: updateErr } = await supabase
           .from("submissions")
           .update({
@@ -1487,10 +1734,12 @@ export async function reanalyzeSubmissionAction(rawInput: unknown): Promise<{
               found: extraction.vocabulary.found,
               items: extraction.vocabulary.items,
               summaryVi: extraction.vocabulary.summaryVi,
+              practiceSet: nextPracticeSet,
             },
-            teacher_feedback: buildDefaultVocabComment(
+            teacher_feedback: buildVocabFeedbackWithPractice(
               extraction.vocabulary.items,
-              extraction.vocabulary.summaryVi
+              extraction.vocabulary.summaryVi,
+              nextPracticeSet
             ),
           })
           .eq("id", submission.id)

@@ -8,8 +8,10 @@ import {
   FileDown,
   MessageSquareText,
   RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import {
+  generateVocabPracticeAction,
   getSubmissionSignedUrlAction,
   reanalyzeSubmissionAction,
 } from "@/app/actions/sessions";
@@ -52,7 +54,11 @@ function getSectionMetricBadge(sub: SubmissionRow): string | null {
   if (!sub.ai_analysis) return null;
   if (sub.section_kind === "vocabulary") {
     const p = vocabSectionAnalysisSchema.safeParse(sub.ai_analysis);
-    return p.success ? `${p.data.items.length} từ` : null;
+    if (!p.success) return null;
+    const questionCount = p.data.practiceSet?.questions.length ?? 0;
+    return questionCount > 0
+      ? `${p.data.items.length} từ · ${questionCount} câu BT`
+      : `${p.data.items.length} từ`;
   }
   if (sub.section_kind === "grammar") {
     const p = grammarSectionAnalysisSchema.safeParse(sub.ai_analysis);
@@ -92,6 +98,22 @@ function hasWritingGrading(sub: SubmissionRow): boolean {
   return parsed.success && parsed.data.grading !== null;
 }
 
+function hasVocabItems(sub: SubmissionRow): boolean {
+  if (sub.section_kind !== "vocabulary" || !sub.ai_analysis) return false;
+  const parsed = vocabSectionAnalysisSchema.safeParse(sub.ai_analysis);
+  return parsed.success && parsed.data.items.length > 0;
+}
+
+function hasVocabPracticeSet(sub: SubmissionRow): boolean {
+  if (sub.section_kind !== "vocabulary" || !sub.ai_analysis) return false;
+  const parsed = vocabSectionAnalysisSchema.safeParse(sub.ai_analysis);
+  return (
+    parsed.success &&
+    Boolean(parsed.data.practiceSet) &&
+    (parsed.data.practiceSet?.questions.length ?? 0) > 0
+  );
+}
+
 function hasGrammarPracticeSet(sub: SubmissionRow): boolean {
   if (sub.section_kind !== "grammar" || !sub.ai_analysis) return false;
   const parsed = grammarSectionAnalysisSchema.safeParse(sub.ai_analysis);
@@ -114,6 +136,7 @@ export function SubmissionsList({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [reloadingId, setReloadingId] = useState<string | null>(null);
+  const [generatingVocabId, setGeneratingVocabId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [activeSubId, setActiveSubId] = useState<string | null>(null);
@@ -133,6 +156,31 @@ export function SubmissionsList({
         return;
       }
       window.open(res.url, "_blank", "noopener,noreferrer");
+    });
+  }
+
+  function handleGenerateVocabPractice(sub: SubmissionRow) {
+    setError(null);
+    setNotice(null);
+    setGeneratingVocabId(sub.id);
+    startTransition(async () => {
+      try {
+        const res = await generateVocabPracticeAction({
+          submissionId: sub.id,
+          studentId,
+          sessionId,
+        });
+        if (!res.ok) {
+          setError(res.error ?? "Không tạo được 2 file PDF bài tập Từ vựng.");
+          return;
+        }
+        setNotice(
+          `Đã tạo bộ bài tập Từ vựng (${res.questionCount ?? 0} câu đã xáo trộn) kèm 2 file PDF (Đề bài & Đáp án) cho "${sub.title}".`
+        );
+        router.refresh();
+      } finally {
+        setGeneratingVocabId(null);
+      }
     });
   }
 
@@ -209,6 +257,10 @@ export function SubmissionsList({
                     sub.teacher_feedback?.trim() ||
                     "Chưa có nhận xét — bấm để xem / chấm bài hoặc ghi nhận xét.";
                   const isReloading = reloadingId === sub.id;
+                  const isGeneratingVocab = generatingVocabId === sub.id;
+                  const isBusyRow = isPending || reloadingId !== null || generatingVocabId !== null;
+                  const vocabHasItems = hasVocabItems(sub);
+                  const vocabHasPractice = hasVocabPracticeSet(sub);
 
                   return (
                     <TableRow key={sub.id}>
@@ -234,15 +286,76 @@ export function SubmissionsList({
                             </p>
                           ) : null}
                           {canReanalyzeSubmission(sub) ||
+                          vocabHasItems ||
+                          vocabHasPractice ||
                           hasWritingGrading(sub) ||
                           hasGrammarPracticeSet(sub) ? (
                             <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                              {vocabHasItems ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={isBusyRow}
+                                  onClick={() => handleGenerateVocabPractice(sub)}
+                                  className="h-8 min-h-8 cursor-pointer px-2.5 text-xs"
+                                >
+                                  <Sparkles
+                                    data-icon="inline-start"
+                                    aria-hidden="true"
+                                    className={isGeneratingVocab ? "animate-pulse" : undefined}
+                                  />
+                                  {isGeneratingVocab
+                                    ? "Đang tạo 2 PDF…"
+                                    : vocabHasPractice
+                                      ? "Xáo trộn & tạo lại 2 PDF"
+                                      : "Tạo 2 PDF bài tập AI"}
+                                </Button>
+                              ) : null}
+                              {vocabHasPractice ? (
+                                <>
+                                  <a
+                                    href={`/api/submissions/${sub.id}/vocab-pdf?type=exercises`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={buttonVariants({
+                                      variant: "outline",
+                                      size: "sm",
+                                      className:
+                                        "h-8 min-h-8 cursor-pointer px-2.5 text-xs",
+                                    })}
+                                  >
+                                    <FileDown
+                                      data-icon="inline-start"
+                                      aria-hidden="true"
+                                    />
+                                    PDF Đề bài
+                                  </a>
+                                  <a
+                                    href={`/api/submissions/${sub.id}/vocab-pdf?type=answers`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className={buttonVariants({
+                                      variant: "outline",
+                                      size: "sm",
+                                      className:
+                                        "h-8 min-h-8 cursor-pointer px-2.5 text-xs",
+                                    })}
+                                  >
+                                    <FileCheck2
+                                      data-icon="inline-start"
+                                      aria-hidden="true"
+                                    />
+                                    PDF Đáp án
+                                  </a>
+                                </>
+                              ) : null}
                               {canReanalyzeSubmission(sub) ? (
                                 <Button
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  disabled={isPending || reloadingId !== null}
+                                  disabled={isBusyRow}
                                   onClick={() => handleReanalyze(sub)}
                                   className="h-8 min-h-8 cursor-pointer px-2.5 text-xs"
                                 >
