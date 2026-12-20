@@ -13,6 +13,7 @@ import { DataExportCard } from "@/components/export/data-export-card";
 import { AssignmentsPanel } from "@/components/homework/assignments-panel";
 import { AdjustmentSuggestionsCard } from "@/components/intake/adjustment-suggestions-card";
 import { ExpectedActualTable } from "@/components/plan/expected-actual-table";
+import { PhaseStudyPacksPanel } from "@/components/plan/phase-study-packs-panel";
 import { PlanPhaseTable } from "@/components/plan/plan-phase-table";
 import { ReportsTabPanel } from "@/components/reports/reports-tab-panel";
 import { AddSubjectDialog } from "@/components/students/add-subject-dialog";
@@ -47,6 +48,7 @@ import {
 } from "@/lib/date-utils";
 import { isGeminiConfigured } from "@/lib/env";
 import { buildIntakeSuggestions } from "@/lib/intake-suggestions";
+import { buildPhaseStudyPacks } from "@/lib/phase-study-pack";
 import { buildSubjectComparison } from "@/lib/progress-comparison";
 import { fetchStudentDetailData } from "@/lib/queries/tutor-data";
 import { isB1PrelimSubjectCode } from "@/lib/ai/generate-feedback";
@@ -60,6 +62,7 @@ import { requireOwner } from "@/lib/supabase/auth";
 
 const ALLOWED_STUDENT_TABS = new Set([
   "plan",
+  "phase-packs",
   "comparison",
   "sessions",
   "vocab",
@@ -76,11 +79,18 @@ async function StudentDetailContent({
   searchParams,
 }: {
   params: Promise<{ studentId: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; phase?: string }>;
 }) {
   const [{ studentId }, query] = await Promise.all([params, searchParams]);
   const initialTab =
     query.tab && ALLOWED_STUDENT_TABS.has(query.tab) ? query.tab : "plan";
+  const parsedInitialPhase = query.phase
+    ? Number.parseInt(query.phase, 10)
+    : Number.NaN;
+  const initialPhaseNumber =
+    Number.isInteger(parsedInitialPhase) && parsedInitialPhase >= 1
+      ? parsedInitialPhase
+      : null;
   const { supabase, userId, email } = await requireOwner();
   const detail = await fetchStudentDetailData(supabase, userId, studentId);
 
@@ -98,6 +108,7 @@ async function StudentDetailContent({
     assessments,
     notes,
     submissionCountsBySession,
+    submissions,
     reports,
     assignments,
     vocabCards,
@@ -111,6 +122,13 @@ async function StudentDetailContent({
   const todayIso = getTodayIsoDateVN();
   const templateMap = new Map(templates.map((t) => [t.id, t]));
   const planMap = new Map(plans.map((p) => [p.subject_id, p]));
+  const phaseStudyPacks = buildPhaseStudyPacks({
+    studentStartDate: student.start_date,
+    currentPhaseNumber: subjects[0]?.current_phase_index ?? null,
+    phases,
+    sessions,
+    submissions,
+  });
 
   const pendingDrafts = assessments.filter((a) => a.status === "draft");
   const latestDraftSessionId = pendingDrafts[0]?.session_id ?? null;
@@ -255,6 +273,12 @@ async function StudentDetailContent({
               Lộ trình (Plan)
             </TabsTrigger>
             <TabsTrigger
+              value="phase-packs"
+              className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
+            >
+              Tổng hợp Phase
+            </TabsTrigger>
+            <TabsTrigger
               value="comparison"
               className="min-h-10 flex-none cursor-pointer justify-center px-3 py-2 text-xs font-medium sm:text-sm"
             >
@@ -329,7 +353,17 @@ async function StudentDetailContent({
             })}
           </TabsContent>
 
-          {/* Tab 2: Expected vs Actual Comparison */}
+          {/* Tab 2: Tổng hợp Từ vựng & Ngữ pháp theo Phase */}
+          <TabsContent value="phase-packs" className="mt-4">
+            <PhaseStudyPacksPanel
+              key={initialPhaseNumber ?? "default"}
+              studentId={student.id}
+              packs={phaseStudyPacks}
+              initialPhaseNumber={initialPhaseNumber}
+            />
+          </TabsContent>
+
+          {/* Tab 3: Expected vs Actual Comparison */}
           <TabsContent value="comparison" className="mt-4 flex flex-col gap-6">
             {subjects.map((subject) => {
               const plan = planMap.get(subject.id);

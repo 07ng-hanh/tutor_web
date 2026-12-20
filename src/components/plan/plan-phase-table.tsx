@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   setSubjectCurrentPhaseAction,
@@ -182,6 +183,12 @@ export function PlanPhaseTable({
                           studentId={studentId}
                           subjectCode={subject.code}
                         />
+                        <Link
+                          href={`/students/${studentId}?tab=phase-packs&phase=${phase.phase_number}`}
+                          className="inline-flex min-h-9 items-center rounded-lg border border-border bg-card px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                        >
+                          Tổng hợp TV/NP
+                        </Link>
                         {!isCurrent ? (
                           <Button
                             type="button"

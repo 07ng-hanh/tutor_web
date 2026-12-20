@@ -5,6 +5,7 @@ import {
   type DiffTone,
 } from "@/lib/progress-comparison";
 import { ensureEndedPhaseDraftReports } from "@/lib/reports/auto-draft";
+import type { PhaseSubmissionLite } from "@/lib/phase-study-pack";
 import type {
   AssessmentRow,
   AssignmentRow,
@@ -395,9 +396,10 @@ export async function fetchStudentDetailData(
       .order("updated_at", { ascending: false }),
     supabase
       .from("submissions")
-      .select("id, session_id")
+      .select("id, session_id, section_kind, title, ai_analysis, created_at, updated_at")
       .eq("student_id", studentId)
-      .eq("owner_id", userId),
+      .eq("owner_id", userId)
+      .order("created_at", { ascending: true }),
     supabase
       .from("reports")
       .select("*")
@@ -492,6 +494,7 @@ export async function fetchStudentDetailData(
       id: string;
       session_id: string;
     }>,
+    submissions: (submissions ?? []) as PhaseSubmissionLite[],
     reports: (reports ?? []) as ReportRow[],
     assignments: (assignments ?? []) as AssignmentRow[],
     vocabCards: (vocabCards ?? []) as VocabCardRow[],

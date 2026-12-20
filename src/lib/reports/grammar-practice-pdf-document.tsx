@@ -13,6 +13,7 @@ export interface GrammarPracticePdfProps {
   studentName: string;
   sessionNumber: number | null;
   sessionDate: string | null;
+  metaLabel?: string;
   practiceSet: GrammarPracticeSet;
 }
 
@@ -175,10 +176,12 @@ export function GrammarExercisePdfDocument({
   studentName,
   sessionNumber,
   sessionDate,
+  metaLabel,
   practiceSet,
 }: GrammarPracticePdfProps) {
   ensureBeVietnamProFontRegistered();
-  const sessionMeta = formatSessionMeta(sessionNumber, sessionDate);
+  const sessionMeta =
+    metaLabel?.trim() || formatSessionMeta(sessionNumber, sessionDate);
 
   return (
     <Document title={`Bai tap Ngu phap - ${studentName}`}>
@@ -247,10 +250,12 @@ export function GrammarAnswerKeyPdfDocument({
   studentName,
   sessionNumber,
   sessionDate,
+  metaLabel,
   practiceSet,
 }: GrammarPracticePdfProps) {
   ensureBeVietnamProFontRegistered();
-  const sessionMeta = formatSessionMeta(sessionNumber, sessionDate);
+  const sessionMeta =
+    metaLabel?.trim() || formatSessionMeta(sessionNumber, sessionDate);
 
   return (
     <Document title={`Dap an Ngu phap - ${studentName}`}>

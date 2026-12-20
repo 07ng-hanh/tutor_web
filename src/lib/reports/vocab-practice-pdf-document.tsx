@@ -13,6 +13,7 @@ export interface VocabPracticePdfProps {
   studentName: string;
   sessionNumber: number | null;
   sessionDate: string | null;
+  metaLabel?: string;
   practiceSet: VocabPracticeSet;
 }
 
@@ -142,10 +143,12 @@ export function VocabExercisePdfDocument({
   studentName,
   sessionNumber,
   sessionDate,
+  metaLabel,
   practiceSet,
 }: VocabPracticePdfProps) {
   ensureBeVietnamProFontRegistered();
-  const sessionMeta = formatSessionMeta(sessionNumber, sessionDate);
+  const sessionMeta =
+    metaLabel?.trim() || formatSessionMeta(sessionNumber, sessionDate);
 
   return (
     <Document title={`Bai tap Tu vung - ${studentName}`}>
@@ -191,10 +194,12 @@ export function VocabAnswerKeyPdfDocument({
   studentName,
   sessionNumber,
   sessionDate,
+  metaLabel,
   practiceSet,
 }: VocabPracticePdfProps) {
   ensureBeVietnamProFontRegistered();
-  const sessionMeta = formatSessionMeta(sessionNumber, sessionDate);
+  const sessionMeta =
+    metaLabel?.trim() || formatSessionMeta(sessionNumber, sessionDate);
 
   return (
     <Document title={`Dap an Tu vung - ${studentName}`}>
