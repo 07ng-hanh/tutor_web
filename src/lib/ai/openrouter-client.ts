@@ -22,8 +22,8 @@ const OPENROUTER_TEXT_TIMEOUT_MS = 50_000;
 const OPENROUTER_VISION_TIMEOUT_MS = 65_000;
 const COOLDOWN_MS = 60_000;
 const MAX_PDF_TEXT_CHARS = 28_000;
-const MAX_PDF_SCAN_IMAGES = 6;
-const MAX_PDF_SCAN_TOTAL_BYTES = 7_500_000;
+const MAX_PDF_SCAN_IMAGES = 12;
+const MAX_PDF_SCAN_TOTAL_BYTES = 12_000_000;
 
 /** Danh sách model miễn phí ($0) hỗ trợ Vision/OCR trên OpenRouter. */
 export const OPENROUTER_VISION_FREE_MODELS = [
