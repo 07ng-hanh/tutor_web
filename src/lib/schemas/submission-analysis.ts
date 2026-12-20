@@ -253,7 +253,10 @@ export function buildDefaultVocabComment(
   summaryVi: string
 ): string {
   if (items.length === 0) {
-    return summaryVi || "Không phát hiện mục từ vựng hoặc từ gạch chân trong file.";
+    return (
+      summaryVi ||
+      "Không phát hiện từ nào được khoanh tròn hoặc gạch chân bằng mực đỏ trong file."
+    );
   }
   const preview = items
     .slice(0, 5)

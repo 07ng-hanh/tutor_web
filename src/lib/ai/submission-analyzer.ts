@@ -109,11 +109,12 @@ export async function analyzeUploadedSubmissionFile({
     `Bạn là trợ lý OCR và phân tích bài làm tiếng Anh cho giáo viên dạy 1-1 (mã học sinh: ${studentCode}).`,
     "Nhiệm vụ: đọc toàn bộ file ảnh/PDF bài làm học sinh (có thể gồm Từ vựng, Ngữ pháp, Reading, Writing) và tách CHÍNH XÁC thành 3 phần sau:",
     "",
-    "1) TỪ VỰNG (`vocabulary`):",
-    "   - Lấy HẾT TẤT CẢ từ vựng trong mục/bài tập Từ vựng của đề (nếu có).",
-    "   - ĐỒNG THỜI quét TOÀN BỘ FILE (kể cả trong bài Reading, Ngữ pháp hay Writing) để lấy HẾT mọi từ hoặc cụm từ tiếng Anh được giáo viên GẠCH CHÂN (underlined) hoặc khoanh chú thích từ vựng.",
+    "1) TỪ VỰNG (`vocabulary`) — QUY TẮC LỌC NGHIÊM NGẶT (KHÔNG CÓ NGOẠI LỆ):",
+    "   - Quét toàn bộ file nhưng CHỈ trích xuất những từ hoặc cụm từ tiếng Anh được **KHOANH TRÒN (circled)** HOẶC được **GẠCH CHÂN BẰNG MỰC ĐỎ (underlined in red ink)**.",
+    "   - KHÔNG CÓ NGOẠI LỆ: tuyệt đối BỎ QUA mọi từ in sẵn trong bài tập từ vựng, từ trong bài đọc/ngữ pháp/writing nếu từ đó KHÔNG được khoanh tròn hoặc KHÔNG được gạch chân bằng mực đỏ; tuyệt đối BỎ QUA các nét gạch chân bằng bút chì, mực đen hoặc mực xanh (chỉ chấp nhận nét khoanh tròn hoặc gạch chân mực đỏ).",
+    "   - Nếu trong toàn file không có từ nào thỏa điều kiện khoanh tròn hoặc gạch chân bằng mực đỏ, BẮT BUỘC trả về `found: false`, `items: []`, `pageNumbers: []`.",
     "   - Mỗi mục trả về `{ word, meaningVi }`: `word` giữ nguyên tiếng Anh chuẩn, `meaningVi` là nghĩa tiếng Việt ngắn gọn, rõ ràng (không dùng dấu `;` hoặc `,` trong từng trường).",
-    "   - `pageNumbers`: danh sách số trang (từ 1 đến " + totalPages + ") chứa mục từ vựng hoặc các từ gạch chân.",
+    "   - `pageNumbers`: danh sách số trang (từ 1 đến " + totalPages + ") có chứa từ được khoanh tròn hoặc gạch chân bằng mực đỏ.",
     "",
     "2) NGỮ PHÁP (`grammar`):",
     "   - Lấy toàn bộ điểm ngữ pháp / câu ngữ pháp trong các bài tập Ngữ pháp (nếu có trong file).",
@@ -135,7 +136,7 @@ export async function analyzeUploadedSubmissionFile({
       content: [
         {
           type: "text",
-          text: `Tên tệp: "${fileName}" · Tổng số trang: ${totalPages}. Hãy trích xuất 3 phần (Từ vựng, Ngữ pháp, Writing) và ghi đúng số trang (1..${totalPages}) của từng phần.`,
+          text: `Tên tệp: "${fileName}" · Tổng số trang: ${totalPages}. Hãy trích xuất 3 phần (Từ vựng, Ngữ pháp, Writing) và ghi đúng số trang (1..${totalPages}) của từng phần. Lưu ý nghiêm ngặt cho mục Từ vựng: CHỈ lấy những từ được khoanh tròn hoặc gạch chân bằng mực đỏ (không có ngoại lệ; nếu không có thì trả items: [] và found: false).`,
         },
         {
           type: "file",

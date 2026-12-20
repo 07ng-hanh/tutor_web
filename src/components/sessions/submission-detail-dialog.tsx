@@ -443,7 +443,7 @@ export function SubmissionDetailDialog({
                     {parsedVocab.data.items.length === 0 ? (
                       <TableRow>
                         <TableCell colSpan={2} className="text-center text-xs text-muted-foreground">
-                          Chưa trích xuất được từ vựng nào.
+                          Chưa có từ vựng nào được khoanh tròn hoặc gạch chân bằng mực đỏ.
                         </TableCell>
                       </TableRow>
                     ) : (
