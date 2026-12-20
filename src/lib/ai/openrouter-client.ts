@@ -18,7 +18,8 @@ import {
 } from "@/lib/env";
 
 const OPENROUTER_API_URL = "https://openrouter.ai/api/v1/chat/completions";
-const OPENROUTER_TIMEOUT_MS = 35_000;
+const OPENROUTER_TEXT_TIMEOUT_MS = 50_000;
+const OPENROUTER_VISION_TIMEOUT_MS = 65_000;
 const COOLDOWN_MS = 60_000;
 const MAX_PDF_TEXT_CHARS = 28_000;
 const MAX_PDF_SCAN_IMAGES = 6;
@@ -523,12 +524,16 @@ async function callOpenRouterCompletion({
   messages,
   useJsonObjectFormat,
   usePdfTextPlugin,
+  timeoutMs,
+  useLowReasoning = true,
 }: {
   apiKey: string;
   modelId: string;
   messages: OpenRouterChatMessage[];
   useJsonObjectFormat: boolean;
   usePdfTextPlugin: boolean;
+  timeoutMs: number;
+  useLowReasoning?: boolean;
 }): Promise<{ text: string; resolvedModel: string }> {
   const body: Record<string, unknown> = {
     model: modelId,
@@ -536,6 +541,10 @@ async function callOpenRouterCompletion({
     temperature: 0.2,
     max_tokens: 8192,
   };
+
+  if (useLowReasoning) {
+    body.reasoning = { effort: "low" };
+  }
 
   if (useJsonObjectFormat) {
     body.response_format = { type: "json_object" };
@@ -559,11 +568,26 @@ async function callOpenRouterCompletion({
       "X-Title": "Hanh Tutor ESL & B1 Preliminary",
     },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(OPENROUTER_TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   const rawText = await res.text();
   if (!res.ok) {
+    if (
+      res.status === 400 &&
+      useLowReasoning &&
+      /reasoning|effort/i.test(rawText)
+    ) {
+      return callOpenRouterCompletion({
+        apiKey,
+        modelId,
+        messages,
+        useJsonObjectFormat,
+        usePdfTextPlugin,
+        timeoutMs,
+        useLowReasoning: false,
+      });
+    }
     if (
       res.status === 400 &&
       useJsonObjectFormat &&
@@ -575,6 +599,8 @@ async function callOpenRouterCompletion({
         messages,
         useJsonObjectFormat: false,
         usePdfTextPlugin,
+        timeoutMs,
+        useLowReasoning,
       });
     }
     throw formatOpenRouterHttpError(res.status, rawText);
@@ -667,6 +693,10 @@ export async function runOpenRouterStructuredOutput<T extends z.ZodType>({
     schemaJson,
   ].join("\n");
 
+  const timeoutMs =
+    prepared.hasImages || prepared.hasPdfFilePart
+      ? OPENROUTER_VISION_TIMEOUT_MS
+      : OPENROUTER_TEXT_TIMEOUT_MS;
   const queue = buildOpenRouterModelQueue(prepared.hasImages);
   let lastError: unknown = null;
 
@@ -688,6 +718,7 @@ export async function runOpenRouterStructuredOutput<T extends z.ZodType>({
           messages: conversation,
           useJsonObjectFormat: true,
           usePdfTextPlugin: activePdfPlugin,
+          timeoutMs,
         });
 
         const cleanedJson = stripJsonCodeFences(text);

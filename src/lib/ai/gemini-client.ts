@@ -24,11 +24,11 @@ import {
 
 const FALLBACK_GEMINI_MODELS = [
   "gemini-4-hydrogen",
+  "gemini-3.5-flash",
   "gemini-4-carbon",
+  "gemini-3.5-flash-lite",
   "gemini-4-argon",
   "gemini-3.8-flash",
-  "gemini-3.5-flash",
-  "gemini-3.5-flash-lite",
 ] as const;
 
 const WAVE2_RECOVERY_MODELS = [
@@ -37,8 +37,22 @@ const WAVE2_RECOVERY_MODELS = [
 ] as const;
 
 const COOLDOWN_MS = 90_000;
-const ATTEMPT_TIMEOUT_MS = 25_000;
+const TEXT_ATTEMPT_TIMEOUT_MS = 45_000;
+const MULTIMODAL_ATTEMPT_TIMEOUT_MS = 65_000;
+const GEMINI_FAILOVER_BUDGET_MS = 95_000;
 const WAVE2_BUDGET_MS = 35_000;
+
+function hasBinaryAttachments(messages: UserModelMessage[]): boolean {
+  for (const msg of messages) {
+    if (!Array.isArray(msg.content)) continue;
+    for (const part of msg.content) {
+      if (part.type === "file" || part.type === "image") {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 /** Lưu thời điểm hết cooldown trong bộ nhớ để các bước nối tiếp né model đang 503/quá tải. */
 const modelCooldownUntil = new Map<string, number>();
@@ -278,6 +292,10 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
 
   const google = createGoogleGenerativeAI({ apiKey });
   const thinkingLevel = getGeminiThinkingLevel();
+  const isMultimodal = hasBinaryAttachments(messages);
+  const attemptTimeoutMs = isMultimodal
+    ? MULTIMODAL_ATTEMPT_TIMEOUT_MS
+    : TEXT_ATTEMPT_TIMEOUT_MS;
   const startedAt = Date.now();
   const queue = buildOrderedCandidates(normalizeGeminiModelId(getGeminiModel()));
   const tried = new Set<string>();
@@ -295,7 +313,7 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
       messages,
       output: Output.object({ schema }),
       maxRetries: 0,
-      abortSignal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+      abortSignal: AbortSignal.timeout(attemptTimeoutMs),
       ...(overrideThinkingLevel
         ? {
             providerOptions: {
@@ -326,14 +344,25 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
   };
 
   while (queue.length > 0) {
+    if (
+      hasOpenRouter &&
+      tried.size >= 2 &&
+      Date.now() - startedAt > GEMINI_FAILOVER_BUDGET_MS
+    ) {
+      break;
+    }
+
     const modelId = queue.shift();
     if (!modelId || tried.has(modelId)) continue;
     tried.add(modelId);
 
+    const effectiveThinkingLevel: GeminiThinkingLevel =
+      isMultimodal || tried.size > 1 ? "low" : thinkingLevel;
+
     try {
       const parsedOutput = await attemptModelWithThinkingFallback(
         modelId,
-        thinkingLevel
+        effectiveThinkingLevel
       );
       modelCooldownUntil.delete(modelId);
       return { output: parsedOutput, modelUsed: modelId };
