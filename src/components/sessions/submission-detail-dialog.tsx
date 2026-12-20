@@ -3,8 +3,6 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Check,
-  ClipboardCopy,
   ExternalLink,
   FileCheck2,
   FileDown,
@@ -21,6 +19,7 @@ import {
   regradeWritingSubmissionAction,
   updateSubmissionFeedbackAction,
 } from "@/app/actions/sessions";
+import { SubmissionPairsEditor } from "@/components/sessions/submission-pairs-editor";
 import { WritingGradingView } from "@/components/sessions/writing-grading-view";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -34,17 +33,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  formatSemicolonPairs,
   grammarSectionAnalysisSchema,
   vocabSectionAnalysisSchema,
   writingSectionAnalysisSchema,
@@ -68,7 +58,6 @@ export function SubmissionDetailDialog({
   const [isPending, startTransition] = useTransition();
   const [isReloading, setIsReloading] = useState(false);
   const [isGeneratingVocab, setIsGeneratingVocab] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -104,30 +93,6 @@ export function SubmissionDetailDialog({
   const [taskType, setTaskType] = useState<"email" | "article" | "story">(
     parsedWriting?.success ? parsedWriting.data.taskType : "email"
   );
-
-  const pairString =
-    parsedVocab?.success
-      ? formatSemicolonPairs(
-          parsedVocab.data.items.map((i) => ({
-            term: i.word,
-            meaning: i.meaningVi,
-          }))
-        )
-      : parsedGrammar?.success
-        ? formatSemicolonPairs(
-            parsedGrammar.data.items.map((i) => ({
-              term: i.phrase,
-              meaning: i.meaningVi,
-            }))
-          )
-        : "";
-
-  async function handleCopyList() {
-    if (!pairString) return;
-    await navigator.clipboard.writeText(pairString);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  }
 
   function handleOpenFile() {
     setError(null);
@@ -429,70 +394,27 @@ export function SubmissionDetailDialog({
         </DialogHeader>
 
         <div className="flex flex-col gap-4">
-          {parsedVocab?.success ? (
+          {submission.section_kind === "vocabulary" ? (
             <div className="flex flex-col gap-3">
-              <div className="rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Từ gốc tiếng Anh</TableHead>
-                      <TableHead>Nghĩa tiếng Việt</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {parsedVocab.data.items.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={2} className="text-center text-xs text-muted-foreground">
-                          Chưa có từ vựng nào được khoanh tròn hoặc gạch chân bằng mực đỏ.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      parsedVocab.data.items.map((item, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell className="font-medium text-xs" translate="no">
-                            {item.word}
-                          </TableCell>
-                          <TableCell className="whitespace-normal text-xs">
-                            {item.meaningVi}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
+              <SubmissionPairsEditor
+                key={`vocab-editor-${submission.id}-${submission.updated_at}`}
+                submissionId={submission.id}
+                studentId={studentId}
+                sessionId={sessionId}
+                sectionKind="vocabulary"
+                initialItems={
+                  parsedVocab?.success
+                    ? parsedVocab.data.items.map((item) => ({
+                        term: item.word,
+                        meaningVi: item.meaningVi,
+                      }))
+                    : []
+                }
+                onSaved={(nextFeedback) => setTeacherFeedback(nextFeedback)}
+              />
 
-              {pairString ? (
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="text-xs">
-                      Danh sách copy (Word1,Definition1;Word2,Definition2…)
-                    </Label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleCopyList}
-                      className="min-h-8 cursor-pointer text-xs"
-                    >
-                      {copied ? (
-                        <>
-                          <Check data-icon="inline-start" aria-hidden="true" />
-                          Đã copy
-                        </>
-                      ) : (
-                        <>
-                          <ClipboardCopy data-icon="inline-start" aria-hidden="true" />
-                          Copy
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                  <Textarea rows={3} readOnly value={pairString} className="text-xs font-mono" />
-                </div>
-              ) : null}
-
-              {parsedVocab.data.practiceSet &&
+              {parsedVocab?.success &&
+              parsedVocab.data.practiceSet &&
               parsedVocab.data.practiceSet.questions.length > 0 ? (
                 <div className="flex flex-col gap-2 rounded-lg border bg-muted/25 p-3">
                   <p className="text-xs font-semibold text-foreground">
@@ -528,7 +450,7 @@ export function SubmissionDetailDialog({
                     </p>
                   ) : null}
                 </div>
-              ) : parsedVocab.data.items.length > 0 ? (
+              ) : parsedVocab?.success && parsedVocab.data.items.length > 0 ? (
                 <Alert>
                   <AlertDescription className="text-xs">
                     Chưa có 2 file PDF bài tập Từ vựng (Đề bài &amp; Đáp án).
@@ -541,70 +463,27 @@ export function SubmissionDetailDialog({
             </div>
           ) : null}
 
-          {parsedGrammar?.success ? (
+          {submission.section_kind === "grammar" ? (
             <div className="flex flex-col gap-3">
-              <div className="rounded-lg border">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Từ / Phrase gốc tiếng Anh</TableHead>
-                      <TableHead>Nghĩa tiếng Việt</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {parsedGrammar.data.items.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={2} className="text-center text-xs text-muted-foreground">
-                          Chưa trích xuất được điểm ngữ pháp hoặc lỗi gạch chân nào.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      parsedGrammar.data.items.map((item, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell className="font-medium text-xs" translate="no">
-                            {item.phrase}
-                          </TableCell>
-                          <TableCell className="whitespace-normal text-xs">
-                            {item.meaningVi}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
+              <SubmissionPairsEditor
+                key={`grammar-editor-${submission.id}-${submission.updated_at}`}
+                submissionId={submission.id}
+                studentId={studentId}
+                sessionId={sessionId}
+                sectionKind="grammar"
+                initialItems={
+                  parsedGrammar?.success
+                    ? parsedGrammar.data.items.map((item) => ({
+                        term: item.phrase,
+                        meaningVi: item.meaningVi,
+                      }))
+                    : []
+                }
+                onSaved={(nextFeedback) => setTeacherFeedback(nextFeedback)}
+              />
 
-              {pairString ? (
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <Label className="text-xs">
-                      Danh sách copy (Word/Phrase1,Definition1;…)
-                    </Label>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleCopyList}
-                      className="min-h-8 cursor-pointer text-xs"
-                    >
-                      {copied ? (
-                        <>
-                          <Check data-icon="inline-start" aria-hidden="true" />
-                          Đã copy
-                        </>
-                      ) : (
-                        <>
-                          <ClipboardCopy data-icon="inline-start" aria-hidden="true" />
-                          Copy
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                  <Textarea rows={3} readOnly value={pairString} className="text-xs font-mono" />
-                </div>
-              ) : null}
-
-              {parsedGrammar.data.practiceSet &&
+              {parsedGrammar?.success &&
+              parsedGrammar.data.practiceSet &&
               parsedGrammar.data.practiceSet.questions.length > 0 ? (
                 <div className="flex flex-col gap-2 rounded-lg border bg-muted/25 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">

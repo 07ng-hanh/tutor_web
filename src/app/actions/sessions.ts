@@ -24,6 +24,7 @@ import {
   reanalyzeSubmissionSchema,
   regradeWritingSubmissionSchema,
   updateSubmissionFeedbackSchema,
+  updateSubmissionPairsSchema,
   vocabSectionAnalysisSchema,
   writingSectionAnalysisSchema,
   type B1WriteGrading,
@@ -2108,6 +2109,127 @@ export async function regradeWritingSubmissionAction(rawInput: unknown): Promise
     return {
       ok: false,
       error: err instanceof Error ? err.message : "Lỗi chấm Writing theo Write.json.",
+    };
+  }
+}
+
+export async function updateSubmissionPairsAction(rawInput: unknown): Promise<{
+  ok: boolean;
+  count?: number;
+  teacherFeedback?: string;
+  error?: string;
+}> {
+  try {
+    const parsed = updateSubmissionPairsSchema.safeParse(rawInput);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error:
+          parsed.error.issues[0]?.message ??
+          "Dữ liệu bảng Từ vựng / Ngữ pháp không hợp lệ.",
+      };
+    }
+
+    const { supabase, userId } = await requireOwnerForAction();
+    const input = parsed.data;
+
+    const { data: sub, error: fetchErr } = await supabase
+      .from("submissions")
+      .select("id, section_kind, ai_analysis")
+      .eq("id", input.submissionId)
+      .eq("student_id", input.studentId)
+      .eq("session_id", input.sessionId)
+      .eq("owner_id", userId)
+      .maybeSingle();
+
+    if (fetchErr || !sub) {
+      return { ok: false, error: "Không tìm thấy phần bài làm cần cập nhật." };
+    }
+
+    if (sub.section_kind !== "vocabulary" && sub.section_kind !== "grammar") {
+      return {
+        ok: false,
+        error: "Chỉ hỗ trợ sửa thủ công danh sách cho mục Từ vựng và Ngữ pháp.",
+      };
+    }
+
+    let nextAnalysis: Record<string, unknown>;
+    let nextTeacherFeedback: string;
+
+    if (sub.section_kind === "vocabulary") {
+      const existing = vocabSectionAnalysisSchema.safeParse(sub.ai_analysis);
+      const summaryVi = existing.success ? existing.data.summaryVi : "";
+      const practiceSet = existing.success
+        ? existing.data.practiceSet ?? null
+        : null;
+      const items: VocabPair[] = input.items.map((row) => ({
+        word: row.term,
+        meaningVi: row.meaningVi,
+      }));
+      nextAnalysis = {
+        found: items.length > 0,
+        items,
+        summaryVi,
+        practiceSet,
+      };
+      nextTeacherFeedback = buildVocabFeedbackWithPractice(
+        items,
+        summaryVi,
+        practiceSet
+      );
+    } else {
+      const existing = grammarSectionAnalysisSchema.safeParse(sub.ai_analysis);
+      const summaryVi = existing.success ? existing.data.summaryVi : "";
+      const practiceSet = existing.success
+        ? existing.data.practiceSet ?? null
+        : null;
+      const items: GrammarPair[] = input.items.map((row) => ({
+        phrase: row.term,
+        meaningVi: row.meaningVi,
+      }));
+      nextAnalysis = {
+        found: items.length > 0,
+        items,
+        summaryVi,
+        practiceSet,
+      };
+      nextTeacherFeedback = buildGrammarFeedbackWithPractice(
+        items,
+        summaryVi,
+        practiceSet
+      );
+    }
+
+    const { error: updateErr } = await supabase
+      .from("submissions")
+      .update({
+        ai_analysis: nextAnalysis,
+        teacher_feedback: nextTeacherFeedback,
+      })
+      .eq("id", sub.id)
+      .eq("owner_id", userId);
+
+    if (updateErr) {
+      return {
+        ok: false,
+        error: `Không lưu được danh sách: ${updateErr.message}`,
+      };
+    }
+
+    revalidatePath(`/students/${input.studentId}`);
+    revalidatePath(`/students/${input.studentId}/sessions/${input.sessionId}`);
+    return {
+      ok: true,
+      count: input.items.length,
+      teacherFeedback: nextTeacherFeedback,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Lỗi cập nhật bảng Từ vựng / Ngữ pháp.",
     };
   }
 }

@@ -223,6 +223,18 @@ export const reanalyzeSubmissionSchema = z.object({
   sessionId: z.string().uuid(),
 });
 
+export const editablePairRowSchema = z.object({
+  term: z.string().trim().min(1, "Từ/cụm từ tiếng Anh không được để trống.").max(300),
+  meaningVi: z.string().trim().max(500),
+});
+
+export const updateSubmissionPairsSchema = z.object({
+  submissionId: z.string().uuid(),
+  studentId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  items: z.array(editablePairRowSchema).max(300),
+});
+
 function sanitizePairField(text: string): string {
   return text
     .replace(/\r?\n+/g, " ")
@@ -255,7 +267,7 @@ export function buildDefaultVocabComment(
   if (items.length === 0) {
     return (
       summaryVi ||
-      "Không phát hiện từ nào được khoanh tròn hoặc gạch chân bằng mực đỏ trong file."
+      "Không phát hiện từ nào được khoanh tròn hoặc gạch chân trong file."
     );
   }
   const preview = items
