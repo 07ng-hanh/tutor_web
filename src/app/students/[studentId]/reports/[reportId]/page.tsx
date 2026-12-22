@@ -57,8 +57,10 @@ async function ReportEditorPageContent({
         </div>
 
         <A4ReportEditor
+          key={`${report.id}-${report.updated_at}`}
           reportId={report.id}
           studentId={student.id}
+          phaseNumber={report.phase_number}
           initialStatus={report.status}
           initialContent={parsedContent.data}
           subjects={subjects}

@@ -17,14 +17,12 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import {
-  AlertTriangle,
   ArrowUpDown,
   CheckSquare,
   ClipboardCheck,
   FileEdit,
   Search,
 } from "lucide-react";
-import type { DiffTone } from "@/lib/progress-comparison";
 import type { DashboardRowData } from "@/lib/queries/tutor-data";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -36,17 +34,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-
-const DIFF_TONE_BADGE: Record<
-  DiffTone,
-  "default" | "secondary" | "destructive" | "outline"
-> = {
-  exceeded: "default",
-  met: "secondary",
-  warning: "outline",
-  behind: "destructive",
-  neutral: "outline",
-};
 
 const features = tableFeatures({
   columnFilteringFeature,
@@ -77,10 +64,10 @@ export function DashboardTable({ data }: { data: DashboardRowData[] }) {
     () =>
       columnHelper.columns([
         columnHelper.accessor(
-          (row) => `${row.studentName} ${row.studentCode} ${row.subjectName}`,
+          (row) => `${row.studentName} ${row.studentCode}`,
           {
-            id: "studentSubject",
-            header: "Học sinh / Môn",
+            id: "student",
+            header: "Học sinh",
             cell: (info) => {
               const row = info.row.original;
               return (
@@ -93,11 +80,11 @@ export function DashboardTable({ data }: { data: DashboardRowData[] }) {
                       {row.studentName}
                     </Link>
                     <Badge variant="outline" translate="no">
-                      {row.subjectCode}
+                      {row.studentCode}
                     </Badge>
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    <span translate="no">{row.studentCode}</span>
+                    4 kỹ năng · B1 Preliminary
                     {row.targetLevel ? ` · Mục tiêu ${row.targetLevel}` : ""}
                   </div>
                 </div>
@@ -106,7 +93,7 @@ export function DashboardTable({ data }: { data: DashboardRowData[] }) {
           }
         ),
         columnHelper.accessor("latestSessionLabel", {
-          header: "Buổi học",
+          header: "Buổi gần nhất",
           cell: (info) => (
             <span className="text-sm tabular-nums text-foreground">
               {info.getValue()}
@@ -130,44 +117,37 @@ export function DashboardTable({ data }: { data: DashboardRowData[] }) {
             );
           },
         }),
-        columnHelper.accessor("actualSummary", {
-          header: "Expected vs Actual",
+        columnHelper.accessor("strengthsPreview", {
+          header: "Điểm làm tốt",
           cell: (info) => {
             const row = info.row.original;
             return (
-              <div className="flex max-w-xs flex-col gap-1 whitespace-normal">
-                <div className="text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground" translate="no">
-                    Expected:
-                  </span>{" "}
-                  {row.expectedSummary}
-                </div>
-                <div className="text-xs">
-                  <span className="font-medium text-foreground" translate="no">
-                    Actual:
-                  </span>{" "}
-                  <span
-                    className={
-                      row.hasIntakeApproved
-                        ? "font-medium text-primary"
-                        : "text-muted-foreground"
-                    }
-                  >
-                    {info.getValue()}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                  <Badge variant={DIFF_TONE_BADGE[row.diffTone]}>
-                    {row.diffLabel}
-                  </Badge>
-                  {row.alertCount > 0 ? (
-                    <Badge variant="destructive" className="gap-1">
-                      <AlertTriangle className="size-3" aria-hidden="true" />
-                      {row.alertCount} cảnh báo
-                    </Badge>
-                  ) : null}
-                </div>
-              </div>
+              <p
+                className={`max-w-xs whitespace-normal text-xs leading-relaxed ${
+                  row.hasApprovedData
+                    ? "text-foreground"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {info.getValue()}
+              </p>
+            );
+          },
+        }),
+        columnHelper.accessor("improvementsPreview", {
+          header: "Cần tập trung cải thiện",
+          cell: (info) => {
+            const row = info.row.original;
+            return (
+              <p
+                className={`max-w-xs whitespace-normal text-xs leading-relaxed ${
+                  row.hasApprovedData
+                    ? "text-foreground"
+                    : "text-muted-foreground"
+                }`}
+              >
+                {info.getValue()}
+              </p>
             );
           },
         }),
@@ -251,15 +231,15 @@ export function DashboardTable({ data }: { data: DashboardRowData[] }) {
           />
           <Input
             type="search"
-            aria-label="Lọc học sinh hoặc môn học"
-            placeholder="Tìm học sinh, mã HS, môn…"
+            aria-label="Lọc học sinh"
+            placeholder="Tìm tên hoặc mã học sinh…"
             value={globalFilter}
             onChange={(e) => setGlobalFilter(e.target.value)}
             className="h-10 pl-9"
           />
         </div>
         <p className="text-xs tabular-nums text-muted-foreground">
-          Đang hiển thị {rows.length} dòng (học sinh × môn)
+          Đang hiển thị {rows.length} học sinh
         </p>
       </div>
 

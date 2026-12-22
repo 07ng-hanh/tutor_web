@@ -37,9 +37,7 @@ export const createStudentSchema = z.object({
     .or(z.literal(""))
     .optional(),
   notes: z.string().trim().max(1000).optional(),
-  templateIds: z
-    .array(z.string().uuid())
-    .min(1, "Chọn ít nhất 1 môn học từ template."),
+  templateIds: z.array(z.string().uuid()).optional().default([]),
   createIntakeSession: z.boolean().default(true),
 });
 

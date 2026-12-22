@@ -1,9 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTodayIsoDateVN, shiftIsoDate } from "@/lib/date-utils";
 import {
-  buildSubjectComparison,
-  type DiffTone,
-} from "@/lib/progress-comparison";
+  buildDashboardFourSkillsSnapshot,
+  buildFourSkillsSummary,
+  type SubmissionSummaryLite,
+} from "@/lib/four-skills-summary";
 import { ensureEndedPhaseDraftReports } from "@/lib/reports/auto-draft";
 import type { PhaseSubmissionLite } from "@/lib/phase-study-pack";
 import type {
@@ -28,9 +29,6 @@ import type {
 } from "@/lib/types/database";
 
 export interface DashboardRowData {
-  subjectId: string;
-  subjectCode: string;
-  subjectName: string;
   studentId: string;
   studentCode: string;
   studentName: string;
@@ -39,12 +37,9 @@ export interface DashboardRowData {
   latestSessionLabel: string;
   currentPhaseName: string;
   phaseStatus: "on_track" | "delayed" | "completed";
-  expectedSummary: string;
-  actualSummary: string;
-  diffLabel: string;
-  diffTone: DiffTone;
-  alertCount: number;
-  hasIntakeApproved: boolean;
+  strengthsPreview: string;
+  improvementsPreview: string;
+  hasApprovedData: boolean;
   pendingHomeworkCount: number;
   draftCount: number;
   latestDraftSessionId: string | null;
@@ -86,6 +81,7 @@ export async function fetchDashboardData(
     { data: sessionSubjects },
     { data: assessments },
     { data: assignmentsData },
+    { data: submissionsData },
   ] = await Promise.all([
     supabase
       .from("students")
@@ -125,6 +121,12 @@ export async function fetchDashboardData(
       .select("id, student_id, subject_id, status")
       .eq("owner_id", userId)
       .eq("status", "assigned"),
+    supabase
+      .from("submissions")
+      .select("id, student_id, session_id, section_kind, ai_analysis, created_at")
+      .eq("owner_id", userId)
+      .eq("section_kind", "writing")
+      .order("created_at", { ascending: false }),
   ]);
 
   const studentRows = (students ?? []) as StudentRow[];
@@ -151,6 +153,9 @@ export async function fetchDashboardData(
   const sessionRows = (sessions ?? []) as SessionRow[];
   const sessionSubRows = (sessionSubjects ?? []) as SessionSubjectRow[];
   const assessmentRows = (assessments ?? []) as AssessmentRow[];
+  const submissionLiteRows = (submissionsData ?? []) as Array<
+    SubmissionSummaryLite & { student_id: string }
+  >;
   const pendingAssignmentRows = (assignmentsData ?? []) as Array<{
     id: string;
     student_id: string;
@@ -162,7 +167,6 @@ export async function fetchDashboardData(
   const studentMap = new Map(studentRows.map((s) => [s.id, s]));
   const subjectById = new Map(subjectRows.map((s) => [s.id, s]));
   const planBySubject = new Map(planRows.map((p) => [p.subject_id, p]));
-  const sessionMap = new Map(sessionRows.map((s) => [s.id, s]));
   const todayIso = getTodayIsoDateVN();
   const horizonIso = shiftIsoDate(todayIso, 2);
 
@@ -203,119 +207,83 @@ export async function fetchDashboardData(
       ];
     });
 
-  const rows: DashboardRowData[] = subjectRows.flatMap((subject) => {
-    const student = studentMap.get(subject.student_id);
-    if (!student) return [];
-
-    const plan = planBySubject.get(subject.id);
-    const subjectPhases = plan
+  const rows: DashboardRowData[] = studentRows.map((student) => {
+    const studentSubjects = subjectRows.filter(
+      (s) => s.student_id === student.id
+    );
+    const primarySubject =
+      studentSubjects.find((s) => {
+        const plan = planBySubject.get(s.id);
+        return plan && phaseRows.some((p) => p.plan_id === plan.id);
+      }) ?? studentSubjects[0];
+    const plan = primarySubject ? planBySubject.get(primarySubject.id) : undefined;
+    const studentPhases = plan
       ? phaseRows.filter((p) => p.plan_id === plan.id)
       : [];
+    const currentPhaseNumber = primarySubject?.current_phase_index ?? 1;
     const currentPhase =
-      subjectPhases.find((p) => p.phase_number === subject.current_phase_index) ??
-      subjectPhases[0];
+      studentPhases.find((p) => p.phase_number === currentPhaseNumber) ??
+      studentPhases[0];
 
-    const linkedSessionIds = new Set(
-      sessionSubRows
-        .filter((ss) => ss.subject_id === subject.id)
-        .map((ss) => ss.session_id)
+    const studentSessions = sessionRows.filter(
+      (s) => s.student_id === student.id
     );
-    const subjectSessions = sessionRows.filter(
-      (s) => s.student_id === student.id && linkedSessionIds.has(s.id)
-    );
-    const latestSession =
-      subjectSessions[0] ??
-      sessionRows.find((s) => s.student_id === student.id) ??
-      null;
+    const latestSession = studentSessions[0] ?? null;
 
-    const subjectAssessments = assessmentRows.filter(
-      (a) => a.subject_id === subject.id
+    const studentAssessments = assessmentRows.filter(
+      (a) => a.student_id === student.id
     );
-    const approvedAssessments = subjectAssessments.filter(
+    const approvedAssessments = studentAssessments.filter(
       (a) => a.status === "approved"
     );
-    const approvedIntake = approvedAssessments.find((a) => a.is_intake);
-    const latestApproved = approvedAssessments[0];
-    const draftAssessments = subjectAssessments.filter(
-      (a) => a.status === "draft"
+    const draftSessionIds = new Set(
+      studentAssessments
+        .filter((a) => a.status === "draft")
+        .map((a) => a.session_id)
     );
-    const draftCount = draftAssessments.length;
+    const latestDraftSessionId =
+      studentAssessments.find((a) => a.status === "draft")?.session_id ?? null;
 
-    const comparison = buildSubjectComparison({
-      subjectCode: subject.code,
-      currentPhase,
-      allPhases: subjectPhases,
+    const studentSubmissions = submissionLiteRows.filter(
+      (sub) => sub.student_id === student.id
+    );
+    const summary = buildFourSkillsSummary({
+      student,
+      phases: studentPhases,
       approvedAssessments,
-      todayIso,
+      submissions: studentSubmissions,
     });
-
-    let actualSummary = "Chưa có đánh giá đã duyệt";
-    if (latestApproved) {
-      const metrics = latestApproved.metrics as Record<string, unknown>;
-      if (subject.code === "ESL" && metrics.levels && typeof metrics.levels === "object") {
-        const lv = metrics.levels as Record<string, string>;
-        actualSummary = `L:${lv.listening ?? "?"} S:${lv.speaking ?? "?"} R:${lv.reading ?? "?"} W:${lv.writing ?? "?"}`;
-      } else if (
-        (subject.code === "B1_PRELIM" || subject.code === "AEAS") &&
-        Array.isArray(metrics.scoreBySection)
-      ) {
-        const sections = metrics.scoreBySection as Array<{
-          section?: string;
-          correct?: number;
-          total?: number;
-        }>;
-        const totalCorrect = sections.reduce((acc, item) => acc + (item.correct ?? 0), 0);
-        const totalMax = sections.reduce((acc, item) => acc + (item.total ?? 0), 0);
-        actualSummary =
-          totalMax > 0
-            ? `${totalCorrect}/${totalMax} (${Math.round((totalCorrect / totalMax) * 100)}%)`
-            : "Đã duyệt đánh giá B1 Preliminary";
-      } else {
-        actualSummary = "Đã lưu đánh giá đã duyệt";
-      }
-    }
+    const snapshot = buildDashboardFourSkillsSnapshot(summary);
 
     let latestSessionLabel = "Chưa có buổi học";
     if (latestSession) {
       const typeLabel =
-        latestSession.session_type === "intake" ? "Đầu vào" : `Buổi ${latestSession.session_number}`;
+        latestSession.session_type === "intake"
+          ? "Đầu vào"
+          : `Buổi ${latestSession.session_number}`;
       latestSessionLabel = `${typeLabel} (${latestSession.session_date.slice(8, 10)}/${latestSession.session_date.slice(5, 7)})`;
     }
 
-    const expectedSummary = currentPhase
-      ? currentPhase.expected_skills || currentPhase.expected_vocab || "Theo lộ trình"
-      : student.target_level ?? "Chưa có Plan";
-
     const pendingHomeworkCount = pendingAssignmentRows.filter(
-      (a) =>
-        a.student_id === student.id &&
-        (a.subject_id === subject.id || a.subject_id === null)
+      (a) => a.student_id === student.id
     ).length;
 
-    return [
-      {
-        subjectId: subject.id,
-        subjectCode: subject.code,
-        subjectName: subject.name,
-        studentId: student.id,
-        studentCode: student.student_code,
-        studentName: student.full_name,
-        targetLevel: student.target_level,
-        latestSessionId: latestSession?.id ?? sessionMap.values().next().value?.id ?? null,
-        latestSessionLabel,
-        currentPhaseName: currentPhase?.name ?? `Phase ${subject.current_phase_index}`,
-        phaseStatus: currentPhase?.status ?? "on_track",
-        expectedSummary,
-        actualSummary,
-        diffLabel: comparison.overallDiffLabel,
-        diffTone: comparison.overallTone,
-        alertCount: comparison.alerts.length,
-        hasIntakeApproved: Boolean(approvedIntake),
-        pendingHomeworkCount,
-        draftCount,
-        latestDraftSessionId: draftAssessments[0]?.session_id ?? null,
-      },
-    ];
+    return {
+      studentId: student.id,
+      studentCode: student.student_code,
+      studentName: student.full_name,
+      targetLevel: student.target_level,
+      latestSessionId: latestSession?.id ?? null,
+      latestSessionLabel,
+      currentPhaseName: currentPhase?.name ?? `Phase ${currentPhaseNumber}`,
+      phaseStatus: currentPhase?.status ?? "on_track",
+      strengthsPreview: snapshot.strengthsPreview,
+      improvementsPreview: snapshot.improvementsPreview,
+      hasApprovedData: summary.hasApprovedData,
+      pendingHomeworkCount,
+      draftCount: draftSessionIds.size,
+      latestDraftSessionId,
+    };
   });
 
   return {

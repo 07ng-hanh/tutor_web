@@ -78,11 +78,9 @@ async function ReviewPageContent({
             {student.full_name}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Rà soát trích dẫn gốc và toàn bộ tham số chung (
-            {assessmentSubjects.map((s) => s.code).join(" + ") ||
-              "ESL + B1 Preliminary"}
-            ) trên cùng một trang rồi bấm{" "}
-            <strong>&ldquo;Duyệt &amp; đưa vào tiến độ&rdquo;</strong>.
+            Rà soát trích dẫn gốc và đánh giá 4 kỹ năng (Nghe · Nói · Đọc ·
+            Viết) với bài tập B1 Preliminary rồi bấm{" "}
+            <strong>&ldquo;Duyệt &amp; đưa vào hồ sơ&rdquo;</strong>.
           </p>
         </div>
 

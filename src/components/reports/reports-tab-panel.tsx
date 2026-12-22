@@ -39,12 +39,11 @@ export function ReportsTabPanel({
   studentId,
   reports,
   phases,
-  subjectCodes,
 }: {
   studentId: string;
   reports: ReportRow[];
   phases: PlanPhaseRow[];
-  subjectCodes: string[];
+  subjectCodes?: string[];
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -69,7 +68,6 @@ export function ReportsTabPanel({
       const res = await createPhaseReportDraftAction({
         studentId,
         phaseNumber,
-        subjectCodes,
         overwriteExisting,
       });
 
@@ -102,8 +100,8 @@ export function ReportsTabPanel({
             Tạo nhanh báo cáo A4 theo Phase (2 tuần)
           </CardTitle>
           <CardDescription>
-            Tự động tổng hợp dữ liệu đã duyệt ({subjectCodes.join(" + ")}) trên
-            một trang A4 để sửa trực tiếp và xuất PNG/PDF gửi phụ huynh.
+            Tổng hợp ngắn gọn theo 4 kỹ năng (Nghe · Nói · Đọc · Viết) trên một
+            trang A4 để chỉnh sửa và xuất PNG/PDF gửi phụ huynh.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -147,7 +145,6 @@ export function ReportsTabPanel({
               <TableHeader>
                 <TableRow>
                   <TableHead>Phase / Giai đoạn</TableHead>
-                  <TableHead>Môn gộp</TableHead>
                   <TableHead>Trạng thái</TableHead>
                   <TableHead>Thao tác &amp; Xuất file</TableHead>
                 </TableRow>
@@ -156,7 +153,7 @@ export function ReportsTabPanel({
                 {reports.length === 0 ? (
                   <TableRow>
                     <TableCell
-                      colSpan={4}
+                      colSpan={3}
                       className="py-6 text-center text-muted-foreground"
                     >
                       Chưa có báo cáo nào. Bấm nút Phase 1 ở trên để tạo báo cáo
@@ -168,9 +165,6 @@ export function ReportsTabPanel({
                     <TableRow key={report.id}>
                       <TableCell className="font-medium">
                         {report.period_label}
-                      </TableCell>
-                      <TableCell translate="no">
-                        {report.include_subject_codes.join(" + ")}
                       </TableCell>
                       <TableCell>
                         <Badge

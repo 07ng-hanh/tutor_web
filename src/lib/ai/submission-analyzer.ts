@@ -132,6 +132,8 @@ export async function analyzeUploadedSubmissionFile({
     "   - OCR NGUYÊN VĂN toàn bộ bài viết của học sinh ở đúng những trang có bài Writing vào `ocrText`: giữ nguyên 100% lỗi chính tả, lỗi ngữ pháp, thiếu chữ, dấu câu của học sinh; TUYỆT ĐỐI KHÔNG tự sửa bài giúp học sinh.",
     "   - Nếu không có trang nào chứa bài viết Writing, đặt `found: false`, `ocrText: ''`, `pageNumbers: []`.",
     "   - `pageNumbers`: CHỈ ghi đúng số trang (từ 1 đến " + totalPages + ") có bài viết Writing.",
+    "",
+    "QUY TẮC NGÔN NGỮ: Mọi trường tiếng Việt (`meaningVi`, `summaryVi`) PHẢI viết tiếng Việt có dấu đầy đủ chuẩn Unicode UTF-8, tuyệt đối không viết không dấu.",
   ].join("\n");
 
   const messages: UserModelMessage[] = [

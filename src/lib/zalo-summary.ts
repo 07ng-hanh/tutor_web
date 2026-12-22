@@ -9,17 +9,15 @@ import type {
 export function buildZaloSessionSummary({
   studentName,
   session,
-  subjects,
   notes,
   approvedAssessments,
 }: {
   studentName: string;
   session: SessionRow;
-  subjects: SubjectRow[];
+  subjects?: SubjectRow[];
   notes: NoteRow[];
   approvedAssessments: AssessmentRow[];
 }): string {
-  const subjectNames = subjects.map((s) => s.code).join(" + ") || "ESL";
   const dateText = formatIsoDateVN(session.session_date);
 
   const approvedText = Array.from(
@@ -49,8 +47,8 @@ export function buildZaloSessionSummary({
     : "Ở nhà em ôn lại từ vựng mới (15 phút/ngày) và hoàn thành bài luyện đã giao.";
 
   return [
-    `[Cập nhật buổi ${session.session_number} - ${dateText}] Bé ${studentName} (${subjectNames}):`,
-    `• Điểm nổi bật: ${highlight}`,
+    `[Cập nhật buổi ${session.session_number} - ${dateText}] Bé ${studentName} (4 kỹ năng · B1 Preliminary):`,
+    `• Điểm làm tốt: ${highlight}`,
     `• Cần lưu ý ở nhà: ${nextFocus}`,
   ].join("\n");
 }

@@ -52,8 +52,8 @@ async function QuickLogContent() {
           </h1>
           <p className="text-sm text-muted-foreground">
             Chọn buổi học gần nhất hoặc tạo buổi học cho ngày bất kỳ để viết ghi
-            chú chung (ESL + B1 Preliminary) và upload bài làm (tối đa 2 thao
-            tác).
+            chú chung 4 kỹ năng (Nghe · Nói · Đọc · Viết) và upload bài tập B1
+            Preliminary (tối đa 2 thao tác).
           </p>
         </div>
 
@@ -91,8 +91,7 @@ async function QuickLogContent() {
                       </Badge>
                     </div>
                     <CardDescription>
-                      Môn học:{" "}
-                      {studentSubjects.map((s) => s.code).join(", ") || "—"}
+                      4 kỹ năng (Nghe · Nói · Đọc · Viết) · Đề B1 Preliminary
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="flex flex-col gap-3">

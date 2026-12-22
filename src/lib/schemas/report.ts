@@ -14,14 +14,14 @@ export const parentReportContentSchema = z.object({
   title: z.string().trim().min(1).max(200),
   studentDisplayName: z.string().trim().min(1).max(120),
   periodLabel: z.string().trim().min(1).max(120),
-  subjectCodes: z.array(z.string().trim().min(1)).min(1),
-  comparisonRows: z.array(reportComparisonRowSchema),
-  highlights: z.string().trim().max(2000),
-  newVocabulary: z.array(z.string().trim().min(1)),
-  studentQuote: z.string().trim().max(500),
-  areasToPractice: z.string().trim().max(2000),
+  subjectCodes: z.array(z.string().trim().min(1)).optional().default(["4_SKILLS"]),
+  comparisonRows: z.array(reportComparisonRowSchema).optional().default([]),
+  highlights: z.string().trim().max(3000),
+  newVocabulary: z.array(z.string().trim().min(1)).optional().default([]),
+  studentQuote: z.string().trim().max(500).optional().default(""),
+  areasToPractice: z.string().trim().max(3000),
   parentHomeTips: z.string().trim().max(2000),
-  nextTwoWeeksPlan: z.string().trim().max(2000),
+  nextTwoWeeksPlan: z.string().trim().max(3000),
 });
 
 export type ParentReportContent = z.infer<typeof parentReportContentSchema>;
@@ -32,7 +32,7 @@ export type ReportStatus = z.infer<typeof reportStatusSchema>;
 export const createPhaseReportSchema = z.object({
   studentId: z.string().uuid(),
   phaseNumber: z.number().int().min(1).max(20),
-  subjectCodes: z.array(z.string().trim().min(1)).min(1).optional(),
+  subjectCodes: z.array(z.string().trim().min(1)).optional(),
   overwriteExisting: z.boolean().optional(),
 });
 
@@ -40,7 +40,7 @@ export const updateReportSchema = z.object({
   reportId: z.string().uuid(),
   studentId: z.string().uuid(),
   status: reportStatusSchema,
-  includeSubjectCodes: z.array(z.string().trim().min(1)).min(1),
+  includeSubjectCodes: z.array(z.string().trim().min(1)).optional().default(["4_SKILLS"]),
   content: parentReportContentSchema,
 });
 

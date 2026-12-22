@@ -47,8 +47,9 @@ async function StudentsDirectoryContent() {
               Danh sách học sinh
             </h1>
             <p className="text-sm text-muted-foreground">
-              Chọn học sinh (+ môn, buổi tiếp theo) để vào ghi chú / sửa ghi
-              chú buổi học, lộ trình hoặc bài về nhà.
+              Chọn học sinh để xem điểm mạnh &amp; điểm cần cải thiện (4 kỹ năng
+              Nghe · Nói · Đọc · Viết), ghi chú buổi học, lộ trình hoặc báo cáo
+              A4.
             </p>
           </div>
 
@@ -76,8 +77,8 @@ async function StudentsDirectoryContent() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Học sinh</TableHead>
-                      <TableHead>Môn học</TableHead>
                       <TableHead>Buổi tiếp theo / Lịch cố định</TableHead>
+                      <TableHead>BTVN &amp; Trạng thái</TableHead>
                       <TableHead>Thao tác nhanh</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -106,21 +107,6 @@ async function StudentsDirectoryContent() {
                             </div>
                           </TableCell>
 
-                          <TableCell className="whitespace-normal">
-                            <div className="flex flex-wrap gap-1.5">
-                              {item.subjects.map((sub) => (
-                                <Badge key={sub.id} variant="secondary" translate="no">
-                                  {sub.code}
-                                </Badge>
-                              ))}
-                              {item.pendingHomeworkCount > 0 ? (
-                                <Badge variant="destructive">
-                                  {item.pendingHomeworkCount} BTVN chưa nộp
-                                </Badge>
-                              ) : null}
-                            </div>
-                          </TableCell>
-
                           <TableCell className="whitespace-normal text-xs">
                             <div className="flex flex-col gap-1.5">
                               {item.nextSession ? (
@@ -133,9 +119,6 @@ async function StudentsDirectoryContent() {
                                       ? ` (${item.nextSession.start_time})`
                                       : ""}
                                   </span>
-                                  <Badge variant="outline" translate="no">
-                                    {item.nextSessionSubjectCodes.join(" + ") || "ESL"}
-                                  </Badge>
                                 </div>
                               ) : item.latestSession ? (
                                 <span className="text-muted-foreground tabular-nums">
@@ -162,6 +145,21 @@ async function StudentsDirectoryContent() {
                                     .join(" · ")}
                                 </div>
                               ) : null}
+                            </div>
+                          </TableCell>
+
+                          <TableCell className="whitespace-normal">
+                            <div className="flex flex-wrap gap-1.5">
+                              <Badge variant="secondary">
+                                4 kỹ năng · B1 Preliminary
+                              </Badge>
+                              {item.pendingHomeworkCount > 0 ? (
+                                <Badge variant="destructive">
+                                  {item.pendingHomeworkCount} BTVN chưa nộp
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline">Đủ BTVN</Badge>
+                              )}
                             </div>
                           </TableCell>
 

@@ -226,8 +226,8 @@ export function WeeklyScheduleBoard({
                                   >
                                     {item.studentName} ({item.studentCode})
                                   </Link>
-                                  <Badge variant="outline" translate="no">
-                                    {item.subjectCodes.join(" + ") || "ESL"}
+                                  <Badge variant="outline">
+                                    4 kỹ năng
                                   </Badge>
                                   <Badge
                                     variant={

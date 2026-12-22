@@ -328,7 +328,7 @@ export function WritingFeedbackPdfDocument({
     .join(", ");
 
   return (
-    <Document title={`Writing Feedback - ${studentName}`}>
+    <Document title={`Phiếu nhận xét Writing - ${studentName}`}>
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           <View style={styles.headerTop}>

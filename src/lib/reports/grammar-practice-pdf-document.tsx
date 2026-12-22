@@ -184,7 +184,7 @@ export function GrammarExercisePdfDocument({
     metaLabel?.trim() || formatSessionMeta(sessionNumber, sessionDate);
 
   return (
-    <Document title={`Bai tap Ngu phap - ${studentName}`}>
+    <Document title={`Bài tập Ngữ pháp - ${studentName}`}>
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           <Text style={styles.title}>
@@ -258,7 +258,7 @@ export function GrammarAnswerKeyPdfDocument({
     metaLabel?.trim() || formatSessionMeta(sessionNumber, sessionDate);
 
   return (
-    <Document title={`Dap an Ngu phap - ${studentName}`}>
+    <Document title={`Đáp án Ngữ pháp - ${studentName}`}>
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           <Text style={styles.title}>

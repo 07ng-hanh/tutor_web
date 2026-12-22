@@ -94,8 +94,8 @@ export function CreateSessionButton({
           </DialogTitle>
           <DialogDescription>
             Chọn ngày bất kỳ (quá khứ, hôm nay hoặc sắp tới). Hệ thống tự suy ra
-            số buổi, Phase và Tuần, sau đó mở thẳng trang ghi chú chung (ESL +
-            B1 Preliminary).
+            số buổi, Phase và Tuần, sau đó mở thẳng trang ghi chú chung 4 kỹ
+            năng (Nghe · Nói · Đọc · Viết).
           </DialogDescription>
         </DialogHeader>
 

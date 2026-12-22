@@ -13,6 +13,10 @@ import {
 import type { z } from "zod";
 import { runOpenRouterStructuredOutput } from "@/lib/ai/openrouter-client";
 import {
+  detectUnaccentedVietnameseFields,
+  VIETNAMESE_DIACRITICS_RULE,
+} from "@/lib/ai/vietnamese-guard";
+import {
   DEFAULT_GEMINI_MODEL,
   getGeminiApiKey,
   getGeminiModel,
@@ -303,14 +307,27 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
   let hadTransientError = false;
   let fatalGeminiError: Error | null = null;
 
+  const effectiveInstructions = `${instructions}\n\n${VIETNAMESE_DIACRITICS_RULE}`;
+
   const invokeModel = async (
     modelId: string,
-    overrideThinkingLevel: GeminiThinkingLevel | null
+    overrideThinkingLevel: GeminiThinkingLevel | null,
+    retryDiacriticsPrompt?: string
   ): Promise<z.infer<T>> => {
+    const requestMessages: UserModelMessage[] = retryDiacriticsPrompt
+      ? [
+          ...messages,
+          {
+            role: "user",
+            content: [{ type: "text", text: retryDiacriticsPrompt }],
+          },
+        ]
+      : messages;
+
     const { output } = await generateText({
       model: google(modelId),
-      instructions,
-      messages,
+      instructions: effectiveInstructions,
+      messages: requestMessages,
       output: Output.object({ schema }),
       maxRetries: 0,
       abortSignal: AbortSignal.timeout(attemptTimeoutMs),
@@ -325,7 +342,23 @@ export async function runGeminiStructuredOutput<T extends z.ZodType>({
         : {}),
     });
 
-    return schema.parse(output);
+    const parsed = schema.parse(output);
+    const unaccentedFields = detectUnaccentedVietnameseFields(parsed);
+    if (unaccentedFields.length > 0) {
+      const sampleFields = unaccentedFields.slice(0, 6).join(", ");
+      if (!retryDiacriticsPrompt) {
+        return invokeModel(
+          modelId,
+          overrideThinkingLevel,
+          `Các trường tiếng Việt sau đang bị viết KHÔNG DẤU: ${sampleFields}. Hãy xuất lại đúng schema JSON với toàn bộ phần tiếng Việt CÓ DẤU đầy đủ chuẩn Unicode UTF-8 (giữ nguyên phần tiếng Anh).`
+        );
+      }
+      throw new Error(
+        `Model ${modelId} vẫn trả tiếng Việt không dấu ở trường: ${sampleFields}.`
+      );
+    }
+
+    return parsed;
   };
 
   const attemptModelWithThinkingFallback = async (

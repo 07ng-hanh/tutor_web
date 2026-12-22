@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getTodayIsoDateVN } from "@/lib/date-utils";
+import type { SubmissionSummaryLite } from "@/lib/four-skills-summary";
 import { buildPhaseReportDraftContent } from "@/lib/report-builder";
 import type {
   AssessmentRow,
@@ -22,6 +23,7 @@ export async function ensureEndedPhaseDraftReports(
     { data: plans },
     { data: phases },
     { data: assessments },
+    { data: submissions },
     { data: existingReports },
   ] = await Promise.all([
     supabase
@@ -48,6 +50,13 @@ export async function ensureEndedPhaseDraftReports(
       .eq("student_id", studentId)
       .eq("owner_id", userId)
       .eq("status", "approved"),
+    supabase
+      .from("submissions")
+      .select("id, session_id, section_kind, ai_analysis, created_at")
+      .eq("student_id", studentId)
+      .eq("owner_id", userId)
+      .eq("section_kind", "writing")
+      .order("created_at", { ascending: false }),
     supabase
       .from("reports")
       .select("phase_number")
@@ -89,6 +98,7 @@ export async function ensureEndedPhaseDraftReports(
       plans: studentPlans,
       phases: studentPhases,
       approvedAssessments: (assessments ?? []) as AssessmentRow[],
+      submissions: (submissions ?? []) as SubmissionSummaryLite[],
       phaseNumber,
     });
 

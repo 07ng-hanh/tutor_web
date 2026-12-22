@@ -73,9 +73,8 @@ async function IntakePageContent({
             Đánh giá đầu vào Buổi 1 — {student.full_name}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Nhập đủ tham số <span translate="no">ESL</span> và/hoặc{" "}
-            <span translate="no">B1 Preliminary</span> trong một lần. Sau khi
-            lưu, hệ thống tự sinh gợi ý điều chỉnh lộ trình.
+            Ghi nhận mức nền tảng 4 kỹ năng (Nghe · Nói · Đọc · Viết) và kết quả
+            bài tập đề <span translate="no">B1 Preliminary</span> trong một lần.
           </p>
         </div>
 

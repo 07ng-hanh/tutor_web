@@ -56,7 +56,7 @@ export function B1PrelimMetricsSection({
     <Card>
       <CardHeader>
         <CardTitle className="text-base">
-          Tham số luyện đề <span translate="no">B1 Preliminary (PET)</span>
+          Kết quả bài tập đề <span translate="no">B1 Preliminary (PET)</span>
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">

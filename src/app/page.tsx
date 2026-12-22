@@ -42,8 +42,8 @@ async function DashboardContent() {
               Bảng theo dõi học sinh
             </h1>
             <p className="text-sm text-muted-foreground">
-              Mỗi hàng là một học sinh theo từng môn. Tối đa 2 thao tác để ghi
-              chú buổi học hoặc nhập đánh giá đầu vào.
+              Theo dõi 4 kỹ năng (Nghe · Nói · Đọc · Viết) với bài tập B1
+              Preliminary: tập trung vào điểm làm tốt và điểm cần cải thiện.
             </p>
           </div>
 
@@ -107,9 +107,9 @@ async function DashboardContent() {
             <CardHeader>
               <CardTitle>Chưa có học sinh nào</CardTitle>
               <CardDescription>
-                Khởi tạo ngay học sinh mẫu đầu tiên (Minh Anh · HS-001) với 2
-                môn riêng ESL và B1 Preliminary, lộ trình 5 phase (12/12/2026 –
-                01/03/2027) và Buổi 1 đầu vào để test ngay.
+                Khởi tạo ngay học sinh mẫu đầu tiên (Minh Anh · HS-001) với lộ
+                trình 4 kỹ năng (Nghe · Nói · Đọc · Viết) và bài tập B1
+                Preliminary, 5 phase (12/12/2026 – 01/03/2027) để test ngay.
               </CardDescription>
             </CardHeader>
             <CardContent>

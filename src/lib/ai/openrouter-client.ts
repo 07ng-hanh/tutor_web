@@ -11,6 +11,10 @@ import {
 } from "pdf-lib";
 import { z } from "zod";
 import {
+  detectUnaccentedVietnameseFields,
+  VIETNAMESE_DIACRITICS_RULE,
+} from "@/lib/ai/vietnamese-guard";
+import {
   DEFAULT_OPENROUTER_MODEL,
   getOpenRouterApiKey,
   getOpenRouterModel,
@@ -565,7 +569,7 @@ async function callOpenRouterCompletion({
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
       "HTTP-Referer": "https://hanh-tutor.vercel.app",
-      "X-Title": "Hanh Tutor ESL & B1 Preliminary",
+      "X-Title": "Hanh Tutor 4 Skills B1 Preliminary",
     },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(timeoutMs),
@@ -688,6 +692,8 @@ export async function runOpenRouterStructuredOutput<T extends z.ZodType>({
   const systemPrompt = [
     instructions,
     "",
+    VIETNAMESE_DIACRITICS_RULE,
+    "",
     "=== ĐỊNH DẠNG ĐẦU RA BẮT BUỘC (JSON) ===",
     "Chỉ trả về DUY NHẤT 1 JSON object hợp lệ (không markdown, không lời giải thích ngoài JSON) tuân thủ tuyệt đối JSON Schema sau:",
     schemaJson,
@@ -724,6 +730,20 @@ export async function runOpenRouterStructuredOutput<T extends z.ZodType>({
         const cleanedJson = stripJsonCodeFences(text);
         const parsedRaw: unknown = JSON.parse(cleanedJson);
         const validated = schema.parse(parsedRaw);
+        const unaccentedFields = detectUnaccentedVietnameseFields(validated);
+        if (unaccentedFields.length > 0) {
+          const sampleFields = unaccentedFields.slice(0, 6).join(", ");
+          if (attempt === 0) {
+            conversation.push({
+              role: "user",
+              content: `Các trường tiếng Việt sau đang bị viết KHÔNG DẤU: ${sampleFields}. Hãy xuất lại DUY NHẤT 1 JSON object hợp lệ theo đúng JSON Schema, viết tiếng Việt CÓ DẤU đầy đủ chuẩn Unicode UTF-8 cho toàn bộ các trường tiếng Việt (giữ nguyên tiếng Anh cho từ vựng, trích dẫn và câu ví dụ tiếng Anh).`,
+            });
+            continue;
+          }
+          throw new Error(
+            `Phản hồi OpenRouter (${modelId}) vẫn chứa tiếng Việt không dấu ở trường: ${sampleFields}.`
+          );
+        }
         openRouterCooldownUntil.delete(modelId);
         return { output: validated, modelUsed: `openrouter:${resolvedModel}` };
       } catch (err) {

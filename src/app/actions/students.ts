@@ -162,14 +162,18 @@ export async function createStudentAction(rawInput: unknown): Promise<{
       };
     }
 
-    let { data: templates } = await supabase
-      .from("subject_templates")
-      .select("*")
-      .eq("owner_id", userId)
-      .in("id", input.templateIds);
+    let templates: SubjectTemplateRow[] | null = null;
+    if (input.templateIds.length > 0) {
+      const fetched = await supabase
+        .from("subject_templates")
+        .select("*")
+        .eq("owner_id", userId)
+        .in("id", input.templateIds);
+      templates = (fetched.data ?? null) as SubjectTemplateRow[] | null;
+    }
 
     if (!templates || templates.length === 0) {
-      // Fallback: ensure ESL & B1 Preliminary defaults exist if caller passed empty DB
+      // Auto-ensure default 4-skills backing templates exist (DB schema compatibility)
       await supabase.from("subject_templates").upsert(
         [DEFAULT_ESL_TEMPLATE, DEFAULT_B1_PRELIM_TEMPLATE].map((tpl) => ({
           owner_id: userId,
@@ -185,11 +189,11 @@ export async function createStudentAction(rawInput: unknown): Promise<{
         .from("subject_templates")
         .select("*")
         .eq("owner_id", userId)
-        .in("id", input.templateIds);
-      templates = refetch.data;
+        .in("code", ["ESL", "B1_PRELIM"]);
+      templates = (refetch.data ?? null) as SubjectTemplateRow[] | null;
     }
 
-    const selectedTemplates = (templates ?? []) as SubjectTemplateRow[];
+    const selectedTemplates = templates ?? [];
     if (selectedTemplates.length === 0) {
       return {
         ok: false,

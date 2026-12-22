@@ -53,34 +53,19 @@ export function CreateStudentDialog({
   const [startDate, setStartDate] = useState(todayIso);
   const [endDate, setEndDate] = useState(() => shiftIsoDate(todayIso, 70));
   const [notes, setNotes] = useState("");
-  const [selectedTemplateIds, setSelectedTemplateIds] = useState<string[]>(() =>
-    templates.slice(0, 2).map((t) => t.id)
-  );
   const [createIntakeSession, setCreateIntakeSession] = useState(true);
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
     if (nextOpen) {
       setStudentCode(suggestNextStudentCode(existingStudentCodes));
-      setSelectedTemplateIds(templates.slice(0, 2).map((t) => t.id));
       setError(null);
     }
-  }
-
-  function toggleTemplate(id: string) {
-    setSelectedTemplateIds((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
-    );
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-
-    if (selectedTemplateIds.length === 0) {
-      setError("Vui lòng chọn ít nhất 1 môn học từ template.");
-      return;
-    }
 
     startTransition(async () => {
       const res = await createStudentAction({
@@ -90,7 +75,7 @@ export function CreateStudentDialog({
         startDate,
         endDate,
         notes,
-        templateIds: selectedTemplateIds,
+        templateIds: templates.map((t) => t.id),
         createIntakeSession,
       });
 
@@ -126,8 +111,9 @@ export function CreateStudentDialog({
         <DialogHeader>
           <DialogTitle>Thêm học sinh mới</DialogTitle>
           <DialogDescription>
-            Tự động khởi tạo môn học, lộ trình 5 phase (2 tuần/phase) và Buổi 1
-            đánh giá đầu vào.
+            Tự động khởi tạo lộ trình 4 kỹ năng (Nghe · Nói · Đọc · Viết) với
+            bài tập B1 Preliminary, 5 phase (2 tuần/phase) và Buổi 1 đánh giá
+            đầu vào.
           </DialogDescription>
         </DialogHeader>
 
@@ -189,39 +175,6 @@ export function CreateStudentDialog({
                 className="h-11"
               />
             </div>
-          </div>
-
-          <div className="flex flex-col gap-2">
-            <Label>Chọn môn học khởi tạo ({selectedTemplateIds.length})</Label>
-            {templates.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                Chưa có template trong DB; hệ thống sẽ tự tạo ESL / B1
-                Preliminary mặc định.
-              </p>
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {templates.map((tpl) => {
-                  const checked = selectedTemplateIds.includes(tpl.id);
-                  return (
-                    <label
-                      key={tpl.id}
-                      className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm hover:bg-muted/60"
-                    >
-                      <Checkbox
-                        checked={checked}
-                        onCheckedChange={() => toggleTemplate(tpl.id)}
-                      />
-                      <span className="font-medium" translate="no">
-                        {tpl.code}
-                      </span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {tpl.name}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
           </div>
 
           <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border bg-muted/30 px-3 py-2 text-sm">

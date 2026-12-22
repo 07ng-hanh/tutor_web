@@ -41,7 +41,7 @@ export function EslMetricsSection({
     <Card>
       <CardHeader>
         <CardTitle className="text-base">
-          Tham số môn <span translate="no">ESL</span> (8 nhóm chỉ số)
+          4 kỹ năng &amp; Nền tảng ngôn ngữ
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-6">

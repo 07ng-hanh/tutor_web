@@ -1,13 +1,87 @@
+import {
+  parseSkillBulletSections,
+  type SkillBulletGroup,
+} from "@/lib/reports/report-format";
 import type { ParentReportContent } from "@/lib/schemas/report";
+
+function renderSatoriGroups(groups: SkillBulletGroup[]) {
+  if (groups.length === 0) {
+    return (
+      <div style={{ display: "flex", fontSize: "19px", color: "#64748B" }}>
+        Chưa có ghi nhận trong giai đoạn này.
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+      {groups.map((group, gIdx) => (
+        <div
+          key={`${group.heading ?? "general"}-${gIdx}`}
+          style={{ display: "flex", flexDirection: "column", gap: "6px" }}
+        >
+          {group.heading ? (
+            <div
+              style={{
+                display: "flex",
+                fontSize: "20px",
+                fontWeight: 700,
+                color: "#0F172A",
+              }}
+            >
+              {group.heading}
+            </div>
+          ) : null}
+          {group.bullets.map((item, bIdx) => (
+            <div
+              key={bIdx}
+              style={{
+                display: "flex",
+                flexDirection: "row",
+                gap: "10px",
+                paddingLeft: "6px",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  fontSize: "19px",
+                  fontWeight: 700,
+                  color: "#0F766E",
+                }}
+              >
+                •
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  flex: 1,
+                  fontSize: "19px",
+                  lineHeight: 1.45,
+                  color: "#1E293B",
+                }}
+              >
+                {item}
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function A4SatoriTemplate({
   content,
 }: {
   content: ParentReportContent;
 }) {
-  const filteredRows = content.comparisonRows
-    .filter((row) => content.subjectCodes.includes(row.subjectCode))
-    .slice(0, 14);
+  const highlightGroups = parseSkillBulletSections(content.highlights);
+  const practiceGroups = parseSkillBulletSections(content.areasToPractice);
+  const planGroups = parseSkillBulletSections(content.nextTwoWeeksPlan);
+  const tipsGroups = parseSkillBulletSections(content.parentHomeTips);
+  const usePlanGrid =
+    planGroups.length >= 2 && planGroups.every((g) => g.heading !== null);
 
   return (
     <div
@@ -19,19 +93,19 @@ export function A4SatoriTemplate({
         backgroundColor: "#FFFFFF",
         color: "#0F172A",
         fontFamily: "Be Vietnam Pro",
-        padding: "44px 52px",
+        padding: "54px 60px",
         justifyContent: "space-between",
       }}
     >
-      <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "26px" }}>
         {/* Header */}
         <div
           style={{
             display: "flex",
             flexDirection: "column",
-            borderBottom: "3px solid #0F766E",
-            paddingBottom: "14px",
-            gap: "6px",
+            borderBottom: "4px solid #0F766E",
+            paddingBottom: "20px",
+            gap: "12px",
           }}
         >
           <div
@@ -43,7 +117,8 @@ export function A4SatoriTemplate({
           >
             <div
               style={{
-                fontSize: "26px",
+                display: "flex",
+                fontSize: "34px",
                 fontWeight: 700,
                 color: "#0F766E",
               }}
@@ -54,15 +129,15 @@ export function A4SatoriTemplate({
               style={{
                 display: "flex",
                 backgroundColor: "#F0FDFA",
-                border: "1px solid #99F6E4",
-                borderRadius: "8px",
-                padding: "6px 14px",
-                fontSize: "16px",
+                border: "2px solid #99F6E4",
+                borderRadius: "10px",
+                padding: "8px 18px",
+                fontSize: "18px",
                 fontWeight: 700,
                 color: "#0F766E",
               }}
             >
-              {content.subjectCodes.join(" + ")}
+              4 kỹ năng · Nghe · Nói · Đọc · Viết
             </div>
           </div>
 
@@ -70,98 +145,52 @@ export function A4SatoriTemplate({
             style={{
               display: "flex",
               justifyContent: "space-between",
-              fontSize: "17px",
+              fontSize: "21px",
               color: "#334155",
             }}
           >
-            <div>{`Học sinh: ${content.studentDisplayName}`}</div>
-            <div>{`Giai đoạn: ${content.periodLabel}`}</div>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <span>Học sinh:</span>
+              <span style={{ fontWeight: 700, color: "#0F172A" }}>
+                {content.studentDisplayName}
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <span>Giai đoạn:</span>
+              <span style={{ fontWeight: 700, color: "#0F172A" }}>
+                {content.periodLabel}
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Comparison Table */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-          <div style={{ fontSize: "18px", fontWeight: 700, color: "#0F172A" }}>
-            1. So sánh tiến độ kỳ trước và kỳ này
-          </div>
+        {/* Highlights + Practice */}
+        <div style={{ display: "flex", gap: "24px" }}>
           <div
             style={{
               display: "flex",
               flexDirection: "column",
-              border: "1px solid #CBD5E1",
-              borderRadius: "8px",
-              overflow: "hidden",
+              flex: 1,
+              backgroundColor: "#F8FAFC",
+              border: "2px solid #CBD5E1",
+              borderRadius: "12px",
+              padding: "22px 24px",
+              gap: "14px",
             }}
           >
             <div
               style={{
                 display: "flex",
-                backgroundColor: "#0F766E",
-                color: "#FFFFFF",
-                fontSize: "14px",
+                fontSize: "23px",
                 fontWeight: 700,
-                padding: "9px 12px",
+                color: "#0F766E",
+                borderBottom: "1px solid #E2E8F0",
+                paddingBottom: "8px",
               }}
             >
-              <div style={{ width: "80px" }}>Môn</div>
-              <div style={{ width: "220px" }}>Tham số</div>
-              <div style={{ width: "300px" }}>Kỳ trước</div>
-              <div style={{ width: "340px" }}>Kỳ này</div>
-              <div style={{ width: "180px" }}>Đánh giá</div>
+              1. Điểm nổi bật
             </div>
-
-            {filteredRows.map((row, idx) => (
-              <div
-                key={`${row.subjectCode}-${row.parameter}-${idx}`}
-                style={{
-                  display: "flex",
-                  backgroundColor: idx % 2 === 0 ? "#FFFFFF" : "#F8FAFC",
-                  borderTop: "1px solid #E2E8F0",
-                  fontSize: "14px",
-                  padding: "8px 12px",
-                  color: "#0F172A",
-                }}
-              >
-                <div style={{ width: "80px", fontWeight: 700 }}>
-                  {row.subjectCode}
-                </div>
-                <div style={{ width: "220px", fontWeight: 700 }}>
-                  {row.parameter}
-                </div>
-                <div style={{ width: "300px", color: "#475569" }}>
-                  {row.previousPeriod || "—"}
-                </div>
-                <div style={{ width: "340px", fontWeight: 700 }}>
-                  {row.currentPeriod || "—"}
-                </div>
-                <div style={{ width: "180px", color: "#0F766E", fontWeight: 700 }}>
-                  {row.statusText || "—"}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Highlights + Practice */}
-        <div style={{ display: "flex", gap: "18px" }}>
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              flex: 1,
-              backgroundColor: "#F8FAFC",
-              border: "1px solid #CBD5E1",
-              borderRadius: "8px",
-              padding: "14px 16px",
-              gap: "6px",
-            }}
-          >
-            <div style={{ fontSize: "17px", fontWeight: 700, color: "#0F766E" }}>
-              2. Điểm nổi bật
-            </div>
-            <div style={{ fontSize: "15px", lineHeight: 1.5, color: "#1E293B" }}>
-              {content.highlights}
-            </div>
+            {renderSatoriGroups(highlightGroups)}
           </div>
 
           <div
@@ -170,121 +199,150 @@ export function A4SatoriTemplate({
               flexDirection: "column",
               flex: 1,
               backgroundColor: "#F8FAFC",
-              border: "1px solid #CBD5E1",
-              borderRadius: "8px",
-              padding: "14px 16px",
-              gap: "6px",
+              border: "2px solid #CBD5E1",
+              borderRadius: "12px",
+              padding: "22px 24px",
+              gap: "14px",
             }}
           >
-            <div style={{ fontSize: "17px", fontWeight: 700, color: "#0F766E" }}>
-              3. Điều cần luyện thêm
+            <div
+              style={{
+                display: "flex",
+                fontSize: "23px",
+                fontWeight: 700,
+                color: "#0F766E",
+                borderBottom: "1px solid #E2E8F0",
+                paddingBottom: "8px",
+              }}
+            >
+              2. Cần tập trung cải thiện
             </div>
-            <div style={{ fontSize: "15px", lineHeight: 1.5, color: "#1E293B" }}>
-              {content.areasToPractice}
-            </div>
+            {renderSatoriGroups(practiceGroups)}
           </div>
         </div>
 
-        {/* Vocabulary + Signature Quote */}
-        <div style={{ display: "flex", gap: "18px" }}>
+        {/* Next 2 weeks plan */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            border: "2px solid #CBD5E1",
+            borderRadius: "12px",
+            padding: "22px 24px",
+            gap: "14px",
+            backgroundColor: "#FFFFFF",
+          }}
+        >
           <div
             style={{
               display: "flex",
-              flexDirection: "column",
-              flex: 1,
-              border: "1px solid #CBD5E1",
-              borderRadius: "8px",
-              padding: "14px 16px",
-              gap: "8px",
+              fontSize: "23px",
+              fontWeight: 700,
+              color: "#0F766E",
+              borderBottom: "1px solid #E2E8F0",
+              paddingBottom: "8px",
             }}
           >
-            <div style={{ fontSize: "17px", fontWeight: 700, color: "#0F172A" }}>
-              4. Từ vựng mới (English)
-            </div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-              {content.newVocabulary.slice(0, 14).map((word, idx) => (
+            3. Kế hoạch 2 tuần tới
+          </div>
+          {usePlanGrid ? (
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "16px",
+              }}
+            >
+              {planGroups.map((group, gIdx) => (
                 <div
-                  key={`${word}-${idx}`}
+                  key={`${group.heading ?? "plan"}-${gIdx}`}
                   style={{
-                    backgroundColor: "#F1F5F9",
-                    border: "1px solid #CBD5E1",
-                    borderRadius: "6px",
-                    padding: "4px 10px",
-                    fontSize: "14px",
-                    color: "#0F172A",
+                    display: "flex",
+                    flexDirection: "column",
+                    width: "524px",
+                    backgroundColor: "#F8FAFC",
+                    border: "1px solid #E2E8F0",
+                    borderRadius: "10px",
+                    padding: "14px 18px",
+                    gap: "8px",
                   }}
                 >
-                  {word}
+                  <div
+                    style={{
+                      display: "flex",
+                      fontSize: "20px",
+                      fontWeight: 700,
+                      color: "#0F172A",
+                    }}
+                  >
+                    {group.heading}
+                  </div>
+                  {group.bullets.map((item, bIdx) => (
+                    <div
+                      key={bIdx}
+                      style={{
+                        display: "flex",
+                        flexDirection: "row",
+                        gap: "8px",
+                        paddingLeft: "4px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          fontSize: "19px",
+                          fontWeight: 700,
+                          color: "#0F766E",
+                        }}
+                      >
+                        •
+                      </div>
+                      <div
+                        style={{
+                          display: "flex",
+                          flex: 1,
+                          fontSize: "19px",
+                          lineHeight: 1.4,
+                          color: "#1E293B",
+                        }}
+                      >
+                        {item}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              flex: 1,
-              backgroundColor: "#F0FDFA",
-              border: "1px solid #99F6E4",
-              borderRadius: "8px",
-              padding: "14px 16px",
-              gap: "6px",
-            }}
-          >
-            <div style={{ fontSize: "17px", fontWeight: 700, color: "#0F766E" }}>
-              5. Một câu tiêu biểu của em
-            </div>
-            <div
-              style={{
-                fontSize: "16px",
-                fontWeight: 700,
-                lineHeight: 1.5,
-                color: "#0F172A",
-              }}
-            >
-              {content.studentQuote}
-            </div>
-          </div>
+          ) : (
+            renderSatoriGroups(planGroups)
+          )}
         </div>
 
-        {/* Parent tips + Next 2 weeks */}
-        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+        {/* Parent tips */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            backgroundColor: "#F0FDFA",
+            border: "2px solid #99F6E4",
+            borderRadius: "12px",
+            padding: "22px 24px",
+            gap: "14px",
+          }}
+        >
           <div
             style={{
               display: "flex",
-              flexDirection: "column",
-              border: "1px solid #CBD5E1",
-              borderRadius: "8px",
-              padding: "14px 16px",
-              gap: "6px",
+              fontSize: "23px",
+              fontWeight: 700,
+              color: "#0F766E",
+              borderBottom: "1px solid #CCFBF1",
+              paddingBottom: "8px",
             }}
           >
-            <div style={{ fontSize: "17px", fontWeight: 700, color: "#0F172A" }}>
-              6. Gợi ý đồng hành cho phụ huynh ở nhà
-            </div>
-            <div style={{ fontSize: "15px", lineHeight: 1.5, color: "#1E293B" }}>
-              {content.parentHomeTips}
-            </div>
+            4. Gợi ý đồng hành cho phụ huynh ở nhà
           </div>
-
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              border: "1px solid #CBD5E1",
-              borderRadius: "8px",
-              padding: "14px 16px",
-              gap: "6px",
-            }}
-          >
-            <div style={{ fontSize: "17px", fontWeight: 700, color: "#0F172A" }}>
-              7. Kế hoạch 2 tuần tới
-            </div>
-            <div style={{ fontSize: "15px", lineHeight: 1.5, color: "#1E293B" }}>
-              {content.nextTwoWeeksPlan}
-            </div>
-          </div>
+          {renderSatoriGroups(tipsGroups)}
         </div>
       </div>
 
@@ -293,14 +351,14 @@ export function A4SatoriTemplate({
         style={{
           display: "flex",
           justifyContent: "space-between",
-          borderTop: "1px solid #E2E8F0",
-          paddingTop: "10px",
-          fontSize: "13px",
+          borderTop: "2px solid #E2E8F0",
+          paddingTop: "14px",
+          fontSize: "17px",
           color: "#64748B",
         }}
       >
-        <div>Báo cáo học tập 1-1 · Gửi phụ huynh định kỳ 2 tuần</div>
-        <div>Khổ A4 · Tài liệu lưu hành nội bộ</div>
+        <div>Báo cáo học tập 1-1 · Định kỳ 2 tuần</div>
+        <div>4 kỹ năng (Nghe · Nói · Đọc · Viết)</div>
       </div>
     </div>
   );

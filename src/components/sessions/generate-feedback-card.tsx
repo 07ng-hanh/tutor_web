@@ -21,7 +21,6 @@ export function GenerateFeedbackCard({
   studentId,
   studentCode,
   sessionId,
-  subjects,
   assessments,
   hasNote,
   ocrFilesCount,
@@ -31,7 +30,7 @@ export function GenerateFeedbackCard({
   studentId: string;
   studentCode: string;
   sessionId: string;
-  subjects: SubjectRow[];
+  subjects?: SubjectRow[];
   assessments: AssessmentRow[];
   hasNote: boolean;
   ocrFilesCount: number;
@@ -42,8 +41,6 @@ export function GenerateFeedbackCard({
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  const subjectLabel =
-    subjects.map((s) => s.code).join(" + ") || "ESL + B1 Preliminary";
   const hasAnyAssessment = assessments.length > 0;
   const hasDraft = assessments.some((a) => a.status === "draft");
   const allApproved =
@@ -74,7 +71,7 @@ export function GenerateFeedbackCard({
           <div className="flex items-center gap-2">
             <Sparkles className="size-5 text-primary" aria-hidden="true" />
             <CardTitle className="text-base">
-              Phân tích AI gộp chung cả buổi ({subjectLabel})
+              Phân tích AI tổng hợp 4 kỹ năng
             </CardTitle>
           </div>
           <Badge variant="outline" className="gap-1">
@@ -85,9 +82,9 @@ export function GenerateFeedbackCard({
         <CardDescription>
           Đọc {hasNote ? "ghi chú chung buổi học" : "0 ghi chú"}, kết quả chấm
           bài &amp; nhận xét các phần đã lưu ({ocrFilesCount} mục ảnh/PDF,{" "}
-          {textSubmissionsCount} bài text — không gửi audio) để điền bộ tham số
-          chung {subjectLabel}. Kết quả luôn ở trạng thái <strong>Bản nháp</strong>{" "}
-          chờ bạn duyệt.
+          {textSubmissionsCount} bài text — không gửi audio) để tổng hợp điểm
+          làm tốt và điểm cần cải thiện cho 4 kỹ năng (Nghe · Nói · Đọc · Viết).
+          Kết quả luôn ở trạng thái <strong>Bản nháp</strong> chờ bạn duyệt.
         </CardDescription>
       </CardHeader>
 
@@ -119,7 +116,7 @@ export function GenerateFeedbackCard({
             <Sparkles data-icon="inline-start" aria-hidden="true" />
             {isPending
               ? "Đang phân tích ghi chú & OCR…"
-              : `Phân tích ghi chú & tạo feedback nháp (${subjectLabel})`}
+              : "Phân tích ghi chú & tạo feedback nháp (4 kỹ năng)"}
           </Button>
 
           {hasAnyAssessment ? (

@@ -99,11 +99,9 @@ async function SessionWorkspaceContent({
                   ? `Buổi ${session.session_number} (Đầu vào)`
                   : `Buổi ${session.session_number}`}
               </h1>
-              {availableSubjects.map((s) => (
-                <Badge key={s.id} variant="outline" translate="no">
-                  {s.code}
-                </Badge>
-              ))}
+              <Badge variant="outline">
+                4 kỹ năng · Đề B1 Preliminary
+              </Badge>
             </div>
             <p className="text-sm tabular-nums text-muted-foreground">
               Ngày {formatIsoDateVN(session.session_date)} · Phase{" "}
@@ -153,9 +151,9 @@ async function SessionWorkspaceContent({
           <CardHeader>
             <CardTitle className="text-base">Ghi chú buổi học</CardTitle>
             <CardDescription>
-              Mỗi buổi chỉ có 1 ghi chú chung cho cả{" "}
-              {availableSubjects.map((s) => s.code).join(" + ")}. AI sẽ đọc ghi
-              chú này để tạo một bản feedback chung cho buổi.
+              Mỗi buổi có 1 ghi chú chung cho 4 kỹ năng (Nghe · Nói · Đọc ·
+              Viết) dựa trên bài tập B1 Preliminary. AI sẽ đọc ghi chú này để
+              tổng hợp điểm làm tốt và điểm cần cải thiện.
             </CardDescription>
           </CardHeader>
           <CardContent>

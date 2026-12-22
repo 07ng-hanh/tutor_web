@@ -151,7 +151,7 @@ export function VocabExercisePdfDocument({
     metaLabel?.trim() || formatSessionMeta(sessionNumber, sessionDate);
 
   return (
-    <Document title={`Bai tap Tu vung - ${studentName}`}>
+    <Document title={`Bài tập Từ vựng - ${studentName}`}>
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           <Text style={styles.title}>
@@ -202,7 +202,7 @@ export function VocabAnswerKeyPdfDocument({
     metaLabel?.trim() || formatSessionMeta(sessionNumber, sessionDate);
 
   return (
-    <Document title={`Dap an Tu vung - ${studentName}`}>
+    <Document title={`Đáp án Từ vựng - ${studentName}`}>
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           <Text style={styles.title}>

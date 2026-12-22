@@ -243,18 +243,18 @@ export async function generateUnifiedSessionFeedback({
   ].join("\n");
 
   const instructions = [
-    "Bạn là trợ lý chuyên môn ESL & Cambridge B1 Preliminary (PET) cho một giáo viên dạy 1-1.",
-    "Cấu trúc buổi học tập trung vào: (1) Ôn từ vựng buổi trước, (2) Luyện đề B1 Preliminary trên lớp gồm Reading, Listening, Speaking, và (3) Giao & chữa bài Writing về nhà — tất cả được ghi nhận trên một ghi chú chung duy nhất kèm các bài làm đã chấm (Từ vựng, Ngữ pháp, Writing).",
-    "Nhiệm vụ: ĐỌC KỸ cả ghi chú chung buổi học LẪN toàn bộ kết quả chấm bài / nhận xét từng phần, bài làm text và ảnh/PDF đính kèm (nếu có) để điền trọn bộ JSON đánh giá theo đúng tham số trong `benchmark/parameter/B1 Prelim/*.json` dưới đây.",
+    "Bạn là trợ lý chuyên môn giảng dạy 4 kỹ năng tiếng Anh (Nghe · Nói · Đọc · Viết) với bài tập luyện đề B1 Preliminary (PET) cho một giáo viên dạy 1-1.",
+    "Không tách riêng ESL, AEAS hay B1. Buổi học chỉ tập trung 4 kỹ năng: Nghe (Listening), Nói (Speaking), Đọc (Reading), Viết (Writing) dựa trên bài tập B1 Preliminary.",
+    "Nhiệm vụ: ĐỌC KỸ cả ghi chú chung buổi học LẪN toàn bộ kết quả chấm bài / nhận xét từng phần, bài làm text và ảnh/PDF đính kèm (nếu có) để điền JSON đánh giá theo đúng tham số trong `benchmark/parameter/B1 Prelim/*.json` dưới đây.",
     "",
     buildB1SessionRubricsSummary(),
     "",
     "QUY TẮC BẮT BUỘC:",
-    "1. Ngôn ngữ giải thích/tóm tắt bằng tiếng Việt rõ ràng; giữ nguyên tiếng Anh cho thuật ngữ chuyên môn, từ vựng, cấu trúc ngữ pháp, câu ví dụ và trích dẫn gốc từ bài làm/câu nói của học sinh.",
+    "1. Ngôn ngữ giải thích/tóm tắt PHẢI bằng tiếng Việt có dấu đầy đủ chuẩn Unicode UTF-8 (cấm tuyệt đối viết không dấu); giữ nguyên tiếng Anh cho thuật ngữ chuyên môn, từ vựng, cấu trúc ngữ pháp, câu ví dụ và trích dẫn gốc từ bài làm/câu nói của học sinh.",
     `2. Tuyệt đối chỉ gọi học sinh bằng mã ${student.student_code}, không suy đoán hay dùng tên thật.`,
     "3. Mọi field trong `evidence` PHẢI kèm trích dẫn nguyên văn (`quote`) và nguồn (`source`, ví dụ: 'Ghi chú buổi học' hoặc 'OCR bài viết #1'). Nếu ghi chú và bài làm không đề cập field nào, đặt quote là 'Chưa có dữ liệu trực tiếp trong buổi này' và không tự bịa điểm.",
     "4. Với `ocrTranscripts`, chép trung thực chữ viết tay/text đọc được từ từng ảnh/PDF đính kèm.",
-    "5. Viết 1 đoạn `summary` tiếng Việt tổng hợp chung cho cả buổi (bao quát ôn từ vựng, kết quả B1 Reading/Listening/Speaking trên lớp và nhận xét Writing về nhà nếu có).",
+    "5. Viết `summary` tiếng Việt ngắn gọn, súc tích bằng bullet point theo đúng 4 kỹ năng (Nghe · Nói · Đọc · Viết), chỉ tập trung vào: Điểm làm tốt và Điểm cần tập trung cải thiện. Không nhắc đến ESL, AEAS hay so sánh tiến độ.",
   ].join("\n");
 
   const userContent: UserModelMessage["content"] = [

@@ -33,12 +33,10 @@ import type { PlanPhaseRow, SubjectRow } from "@/lib/types/database";
 export function PlanPhaseTable({
   studentId,
   subject,
-  planTitle,
   phases,
 }: {
   studentId: string;
   subject: SubjectRow;
-  planTitle: string;
   phases: PlanPhaseRow[];
 }) {
   const router = useRouter();
@@ -87,14 +85,14 @@ export function PlanPhaseTable({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle className="text-base">
-              {planTitle} (<span translate="no">{subject.code}</span>)
+              Lộ trình học theo Phase (4 kỹ năng · Đề B1 Preliminary)
             </CardTitle>
             <CardDescription>
-              Mỗi phase 2 tuần. Bấm trạng thái để cập nhật nhanh tiến độ hoặc
-              chỉnh chi tiết <span translate="no">Expected</span>.
+              Mỗi phase 2 tuần. Bấm trạng thái để cập nhật nhanh hoặc chỉnh nội
+              dung trọng tâm.
             </CardDescription>
           </div>
-          <Badge variant="outline" translate="no">
+          <Badge variant="outline">
             Đang ở Phase {subject.current_phase_index}
           </Badge>
         </div>

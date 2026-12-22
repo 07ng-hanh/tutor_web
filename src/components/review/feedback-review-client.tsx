@@ -66,13 +66,12 @@ function mergeEvidence(
 export function FeedbackReviewClient({
   eslAssessment,
   b1Assessment,
-  subjects,
   studentId,
   sessionId,
 }: {
   eslAssessment: AssessmentRow | null;
   b1Assessment: AssessmentRow | null;
-  subjects: SubjectRow[];
+  subjects?: SubjectRow[];
   studentId: string;
   sessionId: string;
 }) {
@@ -129,7 +128,7 @@ export function FeedbackReviewClient({
         setError(res.error ?? "Không lưu được chỉnh sửa nháp.");
         return;
       }
-      setNotice("Đã lưu bản nháp chung (chưa tính vào tiến độ cho tới khi Duyệt).");
+      setNotice("Đã lưu bản nháp chung (chưa đưa vào hồ sơ cho tới khi Duyệt).");
       router.refresh();
     });
   }
@@ -144,7 +143,7 @@ export function FeedbackReviewClient({
         return;
       }
       setNotice(
-        "Đã Duyệt feedback chung của buổi học! Toàn bộ chỉ số ESL + B1 Preliminary đã cập nhật vào Actual."
+        "Đã Duyệt feedback buổi học! Điểm làm tốt và điểm cần cải thiện cho 4 kỹ năng đã cập nhật vào hồ sơ."
       );
       router.refresh();
     });
@@ -169,15 +168,11 @@ export function FeedbackReviewClient({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center gap-2">
-        {subjects.map((s) => (
-          <Badge key={s.id} variant="outline" translate="no">
-            {s.code}
-          </Badge>
-        ))}
+        <Badge variant="outline">4 kỹ năng · Đề B1 Preliminary</Badge>
         <Badge variant={isAllApproved ? "default" : "destructive"}>
           {isAllApproved
-            ? "Đã duyệt (Đang tính vào Actual)"
-            : "Bản nháp chờ duyệt (Chưa tính vào tiến độ)"}
+            ? "Đã duyệt (Đã đưa vào hồ sơ)"
+            : "Bản nháp chờ duyệt (Chưa đưa vào hồ sơ)"}
         </Badge>
         <Badge variant="secondary">
           {isFromAi ? "Nguồn: AI (Gemini / OpenRouter)" : "Nguồn: Thủ công"}
@@ -214,7 +209,7 @@ export function FeedbackReviewClient({
               rows={4}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              placeholder="Nhận xét tổng hợp chung buổi học (ESL + B1 Preliminary)…"
+              placeholder="Nhận xét ngắn gọn theo 4 kỹ năng (Nghe · Nói · Đọc · Viết): điểm làm tốt và điểm cần cải thiện…"
             />
           </div>
 
@@ -270,7 +265,7 @@ export function FeedbackReviewClient({
                   ? "Đang xử lý…"
                   : isAllApproved
                     ? "Cập nhật feedback đã duyệt"
-                    : "Duyệt & đưa vào tiến độ"}
+                    : "Duyệt & đưa vào hồ sơ"}
               </Button>
             </div>
           </div>

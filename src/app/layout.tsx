@@ -12,7 +12,7 @@ const beVietnamPro = Be_Vietnam_Pro({
 
 export const metadata: Metadata = {
   title: {
-    default: "Gia sư 1-1 · ESL & B1 Preliminary",
+    default: "Gia sư 1-1 · 4 kỹ năng (Nghe · Nói · Đọc · Viết)",
     template: "%s | Gia sư 1-1",
   },
   description:

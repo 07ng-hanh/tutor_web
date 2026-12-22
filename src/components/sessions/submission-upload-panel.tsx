@@ -33,17 +33,15 @@ function inferSubmissionType(mimeType: string): SubmissionType {
 export function SubmissionUploadPanel({
   studentId,
   sessionId,
-  subjects,
 }: {
   studentId: string;
   sessionId: string;
-  subjects: SubjectRow[];
+  subjects?: SubjectRow[];
 }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const [subjectId, setSubjectId] = useState<string>("");
   const [fileTitle, setFileTitle] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [autoSplitAndAnalyze, setAutoSplitAndAnalyze] = useState(true);
@@ -113,7 +111,7 @@ export function SubmissionUploadPanel({
       const saved = await createAndAnalyzeSubmissionAction({
         sessionId,
         studentId,
-        subjectId: subjectId || null,
+        subjectId: null,
         title,
         submissionType: subType,
         storagePath: signed.path,
@@ -156,7 +154,7 @@ export function SubmissionUploadPanel({
       const saved = await createSubmissionAction({
         sessionId,
         studentId,
-        subjectId: subjectId || null,
+        subjectId: null,
         title: textTitle.trim() || "Bài viết dạng text",
         submissionType: "text",
         textContent,
@@ -178,27 +176,10 @@ export function SubmissionUploadPanel({
     <Card>
       <CardHeader>
         <CardTitle className="text-base">
-          Upload bài làm học sinh (Ảnh / PDF / Text)
+          Upload bài làm B1 Preliminary (Ảnh / PDF / Text)
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5 sm:max-w-xs">
-          <Label htmlFor="sub-subject">Môn học</Label>
-          <select
-            id="sub-subject"
-            value={subjectId}
-            onChange={(e) => setSubjectId(e.target.value)}
-            className="h-11 rounded-lg border border-input bg-card px-3 text-sm text-foreground"
-          >
-            <option value="">Chung cả buổi</option>
-            {subjects.map((subj) => (
-              <option key={subj.id} value={subj.id}>
-                {subj.name} ({subj.code})
-              </option>
-            ))}
-          </select>
-        </div>
-
         <Tabs defaultValue="file">
           <TabsList className="w-full sm:w-fit">
             <TabsTrigger value="file" className="min-h-9 cursor-pointer px-3">

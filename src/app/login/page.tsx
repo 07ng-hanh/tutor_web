@@ -41,7 +41,7 @@ async function LoginContent({
         <div className="flex items-center gap-2 text-primary">
           <BookOpenCheck className="size-5" aria-hidden="true" />
           <span className="text-sm font-semibold tracking-tight">
-            Gia sư 1-1 · ESL &amp; B1 Preliminary
+            Gia sư 1-1 · 4 kỹ năng (Nghe · Nói · Đọc · Viết)
           </span>
         </div>
         <CardTitle className="text-xl">Đăng nhập giáo viên</CardTitle>

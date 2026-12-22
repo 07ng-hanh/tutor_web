@@ -87,7 +87,6 @@ export function buildSessionIcsContent({
   durationMinutes,
   studentCode,
   studentName,
-  subjectCodes,
   deliveryMode,
   meetingUrl,
 }: {
@@ -97,7 +96,7 @@ export function buildSessionIcsContent({
   durationMinutes: number;
   studentCode: string;
   studentName: string;
-  subjectCodes: string[];
+  subjectCodes?: string[];
   deliveryMode: "offline" | "online";
   meetingUrl: string | null;
 }): string {
@@ -108,7 +107,7 @@ export function buildSessionIcsContent({
   const endMs = startMs + durationMinutes * 60000;
   const nowStamp = formatIcsUtcStamp(Date.now());
 
-  const subjectsText = subjectCodes.join(" + ") || "ESL";
+  const subjectsText = "4 kỹ năng · B1 Preliminary";
   const summary = `[Dạy 1-1] ${studentName} (${studentCode}) - ${subjectsText}`;
   const location =
     deliveryMode === "online"
@@ -116,7 +115,7 @@ export function buildSessionIcsContent({
       : "Dạy trực tiếp (Offline)";
   const description = [
     `Học sinh: ${studentName} (${studentCode})`,
-    `Môn: ${subjectsText}`,
+    `Nội dung: ${subjectsText}`,
     `Hình thức: ${deliveryMode}`,
     meetingUrl ? `Link họp: ${meetingUrl}` : null,
   ]

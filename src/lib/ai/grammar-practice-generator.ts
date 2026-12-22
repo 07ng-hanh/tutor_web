@@ -176,7 +176,7 @@ export async function generateGrammarPracticeFromWritingErrors({
     "   - Với các dạng KHÔNG phải `multiple_choice`, để `options: []`.",
     "   - Trong `promptEn`: CHỈ viết câu hỏi sạch (và từ gợi ý trong ngoặc nếu là điền từ), KHÔNG ghi đáp án vào đề bài.",
     "   - `answerEn`: ghi chính xác đáp án ngắn gọn (VD: `went`, `B. plays`, hoặc câu viết lại đúng) để đặt vào file PDF Đáp án riêng.",
-    "   - `explanationVi`: giải thích ngắn gọn vì sao chọn đáp án đó bằng tiếng Việt (viết câu đầy đủ, không cắt `...`, không dùng `[...]`).",
+    "   - `explanationVi`: giải thích ngắn gọn vì sao chọn đáp án đó bằng tiếng Việt có dấu đầy đủ chuẩn Unicode UTF-8 (viết câu đầy đủ, không cắt `...`, không dùng `[...]`, tuyệt đối cấm viết tiếng Việt không dấu).",
   ].join("\n");
 
   const errorListText = safeErrors

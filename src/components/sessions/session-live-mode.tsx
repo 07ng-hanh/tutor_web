@@ -476,7 +476,7 @@ export function SessionLiveMode({
             </CardTitle>
             <CardDescription className="text-xs">
               Nội dung sẽ được nối tiếp vào ghi chú chung duy nhất của buổi học
-              (ESL + B1 Preliminary).
+              (4 kỹ năng · B1 Preliminary).
             </CardDescription>
           </div>
           {isIntakeAgendaSection(currentSection) ? (

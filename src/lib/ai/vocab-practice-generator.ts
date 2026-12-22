@@ -222,7 +222,7 @@ async function requestVocabBatch({
     listHasAtLeastFour
       ? "3. `distractors`: chọn ĐÚNG 3 từ/cụm từ KHÁC NHAU lấy CHÍNH XÁC TỪ danh sách toàn bộ từ vựng (`WORD BANK`) đã cung cấp (ưu tiên cùng loại từ nếu có; không trùng `targetWord`; tuyệt đối không bịa từ ngoài danh sách)."
       : "3. `distractors`: ưu tiên lấy tất cả các từ còn lại trong `WORD BANK` trước, phần còn thiếu mới bổ sung từ tiếng Anh A2+/B1 phù hợp để đủ 3 đáp án nhiễu khác nhau (không trùng `targetWord`).",
-    "4. `explanationVi`: giải thích ngắn gọn bằng tiếng Việt nghĩa của `targetWord` và vì sao nó phù hợp ngữ cảnh câu (viết câu đầy đủ, tuyệt đối không cắt bằng dấu `...` hoặc `…`, không dùng nhãn trong ngoặc vuông `[...]`).",
+    "4. `explanationVi`: giải thích ngắn gọn bằng tiếng Việt có dấu đầy đủ chuẩn Unicode UTF-8 nghĩa của `targetWord` và vì sao nó phù hợp ngữ cảnh câu (viết câu đầy đủ, tuyệt đối không cắt bằng dấu `...` hoặc `…`, không dùng nhãn trong ngoặc vuông `[...]`, tuyệt đối cấm viết tiếng Việt không dấu).",
   ].join("\n");
 
   const wordBankText = fullWordBank

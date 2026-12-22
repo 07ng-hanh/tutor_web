@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import type { SubmissionSummaryLite } from "@/lib/four-skills-summary";
 import { buildPhaseReportDraftContent } from "@/lib/report-builder";
 import {
   createPhaseReportSchema,
@@ -53,6 +54,7 @@ export async function createPhaseReportDraftAction(rawInput: unknown): Promise<{
       { data: plans },
       { data: phases },
       { data: assessments },
+      { data: submissions },
     ] = await Promise.all([
       supabase
         .from("students")
@@ -78,6 +80,13 @@ export async function createPhaseReportDraftAction(rawInput: unknown): Promise<{
         .eq("student_id", studentId)
         .eq("owner_id", userId)
         .eq("status", "approved"),
+      supabase
+        .from("submissions")
+        .select("id, session_id, section_kind, ai_analysis, created_at")
+        .eq("student_id", studentId)
+        .eq("owner_id", userId)
+        .eq("section_kind", "writing")
+        .order("created_at", { ascending: false }),
     ]);
 
     if (!student) {
@@ -100,6 +109,7 @@ export async function createPhaseReportDraftAction(rawInput: unknown): Promise<{
       plans: studentPlans,
       phases: studentPhases,
       approvedAssessments: (assessments ?? []) as AssessmentRow[],
+      submissions: (submissions ?? []) as SubmissionSummaryLite[],
       phaseNumber,
       subjectCodes,
     });
