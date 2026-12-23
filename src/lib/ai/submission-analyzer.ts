@@ -5,8 +5,10 @@ import { buildStrictWriteRubricInstructions } from "@/lib/benchmarks/b1-prelim-w
 import {
   b1WriteGradingAiOutputSchema,
   fullSubmissionExtractionSchema,
+  writingPromptOcrSchema,
   type B1WriteGrading,
   type FullSubmissionExtraction,
+  type WritingPromptOcr,
 } from "@/lib/schemas/submission-analysis";
 
 export async function gradeWritingStrictlyWithRubric({
@@ -207,4 +209,50 @@ export async function analyzeUploadedSubmissionFile({
     writingGrading,
     modelUsed,
   };
+}
+
+export async function extractWritingPromptFromFile({
+  fileBytes,
+  mimeType,
+  fileName,
+}: {
+  fileBytes: Uint8Array;
+  mimeType: string;
+  fileName: string;
+}): Promise<{ result: WritingPromptOcr; modelUsed: string }> {
+  const instructions = [
+    "Bạn là trợ lý OCR đề bài tiếng Anh (Writing).",
+    "Nhiệm vụ: đọc toàn bộ nội dung ĐỀ BÀI Writing trong ảnh hoặc PDF đính kèm và chép lại NGUYÊN VĂN vào `taskPrompt`.",
+    "- Giữ đầy đủ lời dẫn, email gốc, câu hỏi, ghi chú (notes/gạch đầu dòng), câu mở đầu bắt buộc (nếu là story) và yêu cầu số từ.",
+    "- Bảo toàn xuống dòng hợp lý bằng `\\n` (và tách đoạn bằng `\\n\\n`) để giáo viên và học sinh dễ đọc.",
+    "- Tuyệt đối KHÔNG tóm tắt, KHÔNG rút gọn, KHÔNG cắt bằng `...` hay `…`.",
+    "- Nếu đề có ghi chú tay hoặc mũi tên nối ghi chú với email, vẫn chép đầy đủ ý các ghi chú đó.",
+    "- Nếu nhận diện rõ đây là Part 1 hay Part 2 thì trả về `part: 1` hoặc `2`, ngược lại trả về `null`.",
+    "- Nếu nhận diện rõ thể loại bài cần viết là `email`, `article` hoặc `story` thì trả về đúng giá trị đó, ngược lại trả về `null`.",
+  ].join("\n");
+
+  const messages: UserModelMessage[] = [
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `Tên tệp đề bài: "${fileName}". Hãy trích xuất NGUYÊN VĂN toàn bộ đề bài Writing (không bỏ sót, không rút gọn) vào trường taskPrompt.`,
+        },
+        {
+          type: "file",
+          mediaType: mimeType,
+          data: fileBytes,
+        },
+      ],
+    },
+  ];
+
+  const { output, modelUsed } = await runGeminiStructuredOutput({
+    instructions,
+    messages,
+    schema: writingPromptOcrSchema,
+  });
+
+  return { result: output, modelUsed };
 }

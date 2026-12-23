@@ -252,12 +252,21 @@ export type WritingSectionAnalysis = z.infer<
   typeof writingSectionAnalysisSchema
 >;
 
+export const writingPromptOcrSchema = z.object({
+  taskPrompt: z.string().trim(),
+  part: z.number().int().min(1).max(2).nullable(),
+  taskType: z.enum(["email", "article", "story"]).nullable(),
+});
+
+export type WritingPromptOcr = z.infer<typeof writingPromptOcrSchema>;
+
 export const updateSubmissionFeedbackSchema = z.object({
   submissionId: z.string().uuid(),
   studentId: z.string().uuid(),
   sessionId: z.string().uuid(),
   teacherFeedback: z.string().trim().max(8000),
   ocrText: z.string().trim().max(20000).optional(),
+  taskPrompt: z.string().trim().max(20000).optional(),
 });
 
 export const regradeWritingSubmissionSchema = z.object({
@@ -269,7 +278,7 @@ export const regradeWritingSubmissionSchema = z.object({
     .trim()
     .min(5, "Nội dung OCR bài viết Writing cần ít nhất 5 ký tự để chấm.")
     .max(20000),
-  taskPrompt: z.string().trim().max(5000).default(""),
+  taskPrompt: z.string().trim().max(20000).default(""),
   part: z.number().int().min(1).max(2).default(1),
   taskType: z.enum(["email", "article", "story"]).default("email"),
 });

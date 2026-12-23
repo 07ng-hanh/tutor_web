@@ -1990,11 +1990,43 @@ export async function updateSubmissionFeedbackAction(
     const { supabase, userId } = await requireOwnerForAction();
     const input = parsed.data;
 
-    const patch: { teacher_feedback: string | null; ocr_text?: string } = {
+    const patch: {
+      teacher_feedback: string | null;
+      ocr_text?: string;
+      ai_analysis?: Record<string, unknown>;
+    } = {
       teacher_feedback: input.teacherFeedback || null,
     };
     if (input.ocrText !== undefined) {
       patch.ocr_text = input.ocrText;
+    }
+
+    if (input.taskPrompt !== undefined) {
+      const { data: existingSub } = await supabase
+        .from("submissions")
+        .select("ai_analysis")
+        .eq("id", input.submissionId)
+        .eq("student_id", input.studentId)
+        .eq("session_id", input.sessionId)
+        .eq("owner_id", userId)
+        .maybeSingle();
+
+      const parsedExisting = existingSub?.ai_analysis
+        ? writingSectionAnalysisSchema.safeParse(existingSub.ai_analysis)
+        : null;
+
+      patch.ai_analysis = parsedExisting?.success
+        ? {
+            ...parsedExisting.data,
+            taskPrompt: input.taskPrompt,
+          }
+        : {
+            found: true,
+            taskPrompt: input.taskPrompt,
+            part: 1,
+            taskType: "email",
+            grading: null,
+          };
     }
 
     const { error } = await supabase

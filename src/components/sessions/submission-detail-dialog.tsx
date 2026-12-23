@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   ExternalLink,
   FileCheck2,
   FileDown,
+  ImagePlus,
   RefreshCw,
   Save,
   Sparkles,
@@ -31,7 +32,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -55,9 +55,11 @@ export function SubmissionDetailDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
+  const promptFileInputRef = useRef<HTMLInputElement | null>(null);
   const [isPending, startTransition] = useTransition();
   const [isReloading, setIsReloading] = useState(false);
   const [isGeneratingVocab, setIsGeneratingVocab] = useState(false);
+  const [isReadingPrompt, setIsReadingPrompt] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -117,14 +119,80 @@ export function SubmissionDetailDialog({
         sessionId,
         teacherFeedback,
         ocrText: submission.section_kind === "writing" ? ocrText : undefined,
+        taskPrompt: submission.section_kind === "writing" ? taskPrompt : undefined,
       });
       if (!res.ok) {
         setError(res.error ?? "Không lưu được nhận xét.");
         return;
       }
-      setNotice("Đã lưu nhận xét (và text OCR) cho phần bài làm này.");
+      setNotice(
+        submission.section_kind === "writing"
+          ? "Đã lưu đề bài, text OCR và nhận xét cho phần bài làm này."
+          : "Đã lưu nhận xét cho phần bài làm này."
+      );
       router.refresh();
     });
+  }
+
+  async function handlePromptFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setError(null);
+    setNotice(null);
+    setIsReadingPrompt(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const response = await fetch(
+        `/api/submissions/${submission.id}/writing-prompt-ocr`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+
+      const data = (await response.json()) as {
+        ok?: boolean;
+        taskPrompt?: string;
+        part?: number | null;
+        taskType?: "email" | "article" | "story" | null;
+        error?: string;
+      };
+
+      if (!response.ok || !data.ok || !data.taskPrompt) {
+        setError(
+          data.error ??
+            "Không đọc được nội dung đề bài từ ảnh/PDF. Hãy thử lại hoặc dán trực tiếp."
+        );
+        return;
+      }
+
+      setTaskPrompt(data.taskPrompt);
+      if (data.part === 1 || data.part === 2) {
+        setPart(data.part);
+      }
+      if (
+        data.taskType === "email" ||
+        data.taskType === "article" ||
+        data.taskType === "story"
+      ) {
+        setTaskType(data.taskType);
+      }
+      setNotice(
+        "Đã trích xuất đề bài từ tệp ảnh/PDF. Kiểm tra lại nội dung rồi bấm \"Lưu nhận xét\" hoặc \"Chấm lại bài viết AI\"."
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Không kết nối được khi đọc ảnh đề bài."
+      );
+    } finally {
+      setIsReadingPrompt(false);
+    }
   }
 
   function handleRegradeWriting() {
@@ -532,19 +600,49 @@ export function SubmissionDetailDialog({
 
           {submission.section_kind === "writing" ? (
             <div className="flex flex-col gap-3">
-              <div className="grid gap-2 sm:grid-cols-4">
-                <div className="flex flex-col gap-1 sm:col-span-2">
+              <div className="flex flex-col gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <Label htmlFor={`prompt-${submission.id}`} className="text-xs">
-                    Đề bài Writing (nếu có)
+                    Đề bài Writing (dán text dài nhiều đoạn hoặc tải ảnh/PDF đề bài)
                   </Label>
-                  <Input
-                    id={`prompt-${submission.id}`}
-                    value={taskPrompt}
-                    onChange={(e) => setTaskPrompt(e.target.value)}
-                    placeholder="Dán đề bài / notes email / tiêu đề story…"
-                    className="h-9 text-xs"
-                  />
+                  <div>
+                    <input
+                      ref={promptFileInputRef}
+                      type="file"
+                      accept="image/*,application/pdf"
+                      className="hidden"
+                      onChange={handlePromptFileChange}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isPending || isReadingPrompt}
+                      onClick={() => promptFileInputRef.current?.click()}
+                      className="min-h-8 cursor-pointer text-xs"
+                    >
+                      <ImagePlus
+                        data-icon="inline-start"
+                        aria-hidden="true"
+                        className={isReadingPrompt ? "animate-pulse" : undefined}
+                      />
+                      {isReadingPrompt
+                        ? "Đang đọc ảnh đề bài…"
+                        : "Tải ảnh đề bài (OCR)"}
+                    </Button>
+                  </div>
                 </div>
+                <Textarea
+                  id={`prompt-${submission.id}`}
+                  rows={4}
+                  value={taskPrompt}
+                  onChange={(e) => setTaskPrompt(e.target.value)}
+                  placeholder="Dán toàn bộ đề bài, email gốc kèm ghi chú (notes), câu mở đầu story… hoặc bấm Tải ảnh đề bài (OCR)."
+                  className="text-xs leading-relaxed"
+                />
+              </div>
+
+              <div className="grid gap-2 sm:grid-cols-2">
                 <div className="flex flex-col gap-1">
                   <Label htmlFor={`part-${submission.id}`} className="text-xs">
                     Part
