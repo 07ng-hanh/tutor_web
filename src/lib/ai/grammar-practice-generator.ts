@@ -80,7 +80,7 @@ export function extractGrammarErrorsFromWritingGrading(
       const fix = weakness.suggested_fix_en.trim();
       if (!quote || !fix) continue;
 
-      const key = `${weakness.issue_type.toLowerCase().trim()}::${quote.toLowerCase()}`;
+      const key = quote.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
 
@@ -92,6 +92,25 @@ export function extractGrammarErrorsFromWritingGrading(
         impact: weakness.impact,
       });
     }
+  }
+
+  for (const annotation of grading.annotations ?? []) {
+    if (annotation.category !== "grammar") continue;
+    const quote = annotation.quote.trim();
+    const fix = annotation.correction_en.trim();
+    if (!quote || !fix) continue;
+
+    const key = quote.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    results.push({
+      quote,
+      issueType: annotation.short_label_vi.trim() || "grammar_error",
+      explanationVi: annotation.explanation_vi.trim(),
+      suggestedFixEn: fix,
+      impact: annotation.severity,
+    });
   }
 
   results.sort(

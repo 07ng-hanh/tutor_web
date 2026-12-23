@@ -1,3 +1,4 @@
+import { WritingAnnotatedPreview } from "@/components/sessions/writing-annotated-preview";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -16,7 +17,15 @@ const CRITERION_LABELS: Record<string, string> = {
   language: "Language (Từ vựng & ngữ pháp)",
 };
 
-export function WritingGradingView({ grading }: { grading: B1WriteGrading }) {
+export function WritingGradingView({
+  grading,
+  studentText,
+  taskPrompt,
+}: {
+  grading: B1WriteGrading;
+  studentText?: string;
+  taskPrompt?: string;
+}) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border bg-muted/20 p-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -38,6 +47,12 @@ export function WritingGradingView({ grading }: { grading: B1WriteGrading }) {
           </Badge>
         ))}
       </div>
+
+      <WritingAnnotatedPreview
+        grading={grading}
+        studentText={studentText}
+        taskPrompt={taskPrompt}
+      />
 
       {grading.content_points_check.length > 0 ? (
         <div className="rounded-lg border bg-card">

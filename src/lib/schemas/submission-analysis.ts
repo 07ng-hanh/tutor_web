@@ -47,6 +47,52 @@ export const writeCriterionResultSchema = z.object({
 
 export type WriteCriterionResult = z.infer<typeof writeCriterionResultSchema>;
 
+export const writingErrorCategorySchema = z.enum([
+  "grammar",
+  "vocabulary",
+  "meaning",
+  "spelling",
+  "cohesion",
+  "content",
+]);
+
+export type WritingErrorCategory = z.infer<typeof writingErrorCategorySchema>;
+
+export const writingAnnotationScopeSchema = z.enum([
+  "word",
+  "phrase",
+  "sentence",
+  "paragraph",
+]);
+
+export type WritingAnnotationScope = z.infer<typeof writingAnnotationScopeSchema>;
+
+export const writingAnnotationSchema = z.object({
+  quote: z.string().trim().min(1),
+  category: writingErrorCategorySchema,
+  scope: writingAnnotationScopeSchema,
+  severity: z.enum([
+    "impedes_meaning",
+    "noticeable_meaning_clear",
+    "minor_slip",
+  ]),
+  short_label_vi: z.string().trim().min(1),
+  explanation_vi: z.string().trim().min(1),
+  correction_en: z.string().trim().min(1),
+});
+
+export type WritingAnnotation = z.infer<typeof writingAnnotationSchema>;
+
+export const writingImprovementPointSchema = z.object({
+  title_vi: z.string().trim().min(1),
+  detail_vi: z.string().trim().min(1),
+  action_tip_vi: z.string().trim().min(1),
+});
+
+export type WritingImprovementPoint = z.infer<
+  typeof writingImprovementPointSchema
+>;
+
 export const b1WriteGradingSchema = z.object({
   skill: z.enum(["Write"]),
   level: z.enum(["B1 Prelim"]),
@@ -76,9 +122,20 @@ export const b1WriteGradingSchema = z.object({
   average_band: z.number().nullable(),
   indicative_level: z.string(),
   top_3_priorities_vi: z.array(z.string()).max(3),
+  annotations: z.array(writingAnnotationSchema).optional(),
+  main_improvements_vi: z.array(writingImprovementPointSchema).optional(),
 });
 
 export type B1WriteGrading = z.infer<typeof b1WriteGradingSchema>;
+
+export const b1WriteGradingAiOutputSchema = b1WriteGradingSchema.extend({
+  annotations: z.array(writingAnnotationSchema),
+  main_improvements_vi: z.array(writingImprovementPointSchema).min(1).max(4),
+});
+
+export type B1WriteGradingAiOutput = z.infer<
+  typeof b1WriteGradingAiOutputSchema
+>;
 
 export const fullSubmissionExtractionSchema = z.object({
   vocabulary: z.object({

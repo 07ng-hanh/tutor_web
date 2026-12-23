@@ -149,8 +149,8 @@ export function SubmissionDetailDialog({
       }
       setNotice(
         res.warning
-          ? `Đã chấm lại Writing STRICT theo Write.json, nhưng phần bài tập Ngữ pháp gặp lỗi: ${res.warning}`
-          : "Đã chấm lại bài Writing STRICT theo chuẩn B1 Prelim Write.json (và cập nhật bài tập Ngữ pháp nếu có lỗi)."
+          ? `Đã chấm lại bài Writing, nhưng phần bài tập Ngữ pháp gặp lỗi: ${res.warning}`
+          : "Đã chấm lại bài Writing chi tiết theo từng lỗi (và cập nhật bài tập Ngữ pháp nếu có lỗi)."
       );
       router.refresh();
     });
@@ -591,7 +591,7 @@ export function SubmissionDetailDialog({
                     className="min-h-8 cursor-pointer text-xs"
                   >
                     <Sparkles data-icon="inline-start" aria-hidden="true" />
-                    Chấm lại theo B1 Write.json
+                    Chấm lại bài viết AI
                   </Button>
                 </div>
                 <Textarea
@@ -605,7 +605,11 @@ export function SubmissionDetailDialog({
               </div>
 
               {parsedWriting?.success && parsedWriting.data.grading ? (
-                <WritingGradingView grading={parsedWriting.data.grading} />
+                <WritingGradingView
+                  grading={parsedWriting.data.grading}
+                  studentText={ocrText}
+                  taskPrompt={taskPrompt}
+                />
               ) : null}
             </div>
           ) : null}

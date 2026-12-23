@@ -24,7 +24,7 @@ export async function GET(
     const { data: submission, error } = await supabase
       .from("submissions")
       .select(
-        "id, student_id, session_id, section_kind, title, ai_analysis, teacher_feedback"
+        "id, student_id, session_id, section_kind, title, ocr_text, text_content, ai_analysis, teacher_feedback"
       )
       .eq("id", submissionId)
       .eq("owner_id", userId)
@@ -73,12 +73,20 @@ export async function GET(
     const studentCode = student?.student_code ?? "HS";
     const studentName = student?.full_name ?? studentCode;
 
+    const studentText = (
+      submission.ocr_text ??
+      submission.text_content ??
+      ""
+    ).trim();
+
     const pdfBuffer = await renderToBuffer(
       <WritingFeedbackPdfDocument
         studentName={studentName}
+        studentCode={studentCode}
         sessionNumber={session?.session_number ?? null}
         sessionDate={session?.session_date ?? null}
         taskPrompt={parsed.data.taskPrompt}
+        studentText={studentText}
         grading={parsed.data.grading}
         teacherFeedback={submission.teacher_feedback}
       />

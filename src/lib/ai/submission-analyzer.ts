@@ -3,7 +3,7 @@ import { anonymizeStudentText } from "@/lib/ai/anonymize";
 import { runGeminiStructuredOutput } from "@/lib/ai/gemini-client";
 import { buildStrictWriteRubricInstructions } from "@/lib/benchmarks/b1-prelim-write";
 import {
-  b1WriteGradingSchema,
+  b1WriteGradingAiOutputSchema,
   fullSubmissionExtractionSchema,
   type B1WriteGrading,
   type FullSubmissionExtraction,
@@ -44,13 +44,13 @@ export async function gradeWritingStrictlyWithRubric({
     "=== STUDENT WRITING TEXT (NGUYÊN VĂN BÀI VIẾT CỦA HỌC SINH) ===",
     safeOcrText,
     "",
-    "Hãy chấm STRICT theo đúng quy tắc và rubric Write.json đã cung cấp. Mọi trích dẫn trong weaknesses và strengths phải copy nguyên văn từ STUDENT WRITING TEXT ở trên.",
+    "Hãy chấm STRICT theo đúng quy tắc và rubric Write.json đã cung cấp. ĐỒNG THỜI chấm chi tiết như giáo viên chữa trực tiếp trên giấy: bắt ĐẦY ĐỦ lỗi thực tế ở cả cấp độ từ, cụm từ, câu và đoạn trên toàn bộ bài vào `annotations` (mỗi `quote` phải copy nguyên văn 100% từ STUDENT WRITING TEXT, nếu từ ngắn 1–4 ký tự thì kèm 1–3 từ ngữ cảnh liền kề, sắp xếp theo đúng thứ tự xuất hiện từ đầu đến cuối bài), và tổng hợp 3–4 điểm cần cải thiện cốt lõi nhất vào `main_improvements_vi` để học sinh đọc xong hiểu ngay lỗi mình ở đâu và cách sửa cho lần sau. Mọi trích dẫn trong weaknesses, strengths và annotations phải copy nguyên văn từ STUDENT WRITING TEXT ở trên.",
   ].join("\n");
 
   const { output, modelUsed } = await runGeminiStructuredOutput({
     instructions,
     messages: [{ role: "user", content: [{ type: "text", text: userText }] }],
-    schema: b1WriteGradingSchema,
+    schema: b1WriteGradingAiOutputSchema,
   });
 
   const cleanTotal = output.criteria.every((c) => typeof c.score === "number")
@@ -81,6 +81,36 @@ export async function gradeWritingStrictlyWithRubric({
       top_3_priorities_vi: output.top_3_priorities_vi.map((p) =>
         anonymizeStudentText(p, studentName, studentCode)
       ),
+      annotations: output.annotations.map((ann) => ({
+        ...ann,
+        short_label_vi: anonymizeStudentText(
+          ann.short_label_vi,
+          studentName,
+          studentCode
+        ),
+        explanation_vi: anonymizeStudentText(
+          ann.explanation_vi,
+          studentName,
+          studentCode
+        ),
+      })),
+      main_improvements_vi: output.main_improvements_vi.map((item) => ({
+        title_vi: anonymizeStudentText(
+          item.title_vi,
+          studentName,
+          studentCode
+        ),
+        detail_vi: anonymizeStudentText(
+          item.detail_vi,
+          studentName,
+          studentCode
+        ),
+        action_tip_vi: anonymizeStudentText(
+          item.action_tip_vi,
+          studentName,
+          studentCode
+        ),
+      })),
     },
     modelUsed,
   };
@@ -129,7 +159,7 @@ export async function analyzeUploadedSubmissionFile({
     "   - CHỈ OCR và chấm ở đúng những trang thực sự có bài viết Writing (email / article / story / essay / paragraph) của học sinh.",
     "   - Tuyệt đối KHÔNG gom văn bản từ các trang không phải Writing (Reading, Listening, Từ vựng, Ngữ pháp) vào `ocrText`.",
     "   - Nếu có đề bài Writing trên trang Writing đó, chép lại vào `taskPrompt`.",
-    "   - OCR NGUYÊN VĂN toàn bộ bài viết của học sinh ở đúng những trang có bài Writing vào `ocrText`: giữ nguyên 100% lỗi chính tả, lỗi ngữ pháp, thiếu chữ, dấu câu của học sinh; TUYỆT ĐỐI KHÔNG tự sửa bài giúp học sinh.",
+    "   - OCR NGUYÊN VĂN toàn bộ bài viết của học sinh ở đúng những trang có bài Writing vào `ocrText`: giữ nguyên 100% lỗi chính tả, lỗi ngữ pháp, thiếu chữ, dấu câu của học sinh; TUYỆT ĐỐI KHÔNG tự sửa bài giúp học sinh. Bảo toàn xuống dòng giữa các đoạn văn bằng `\\n\\n` (và giữ riêng dòng lời chào / lời kết email nếu học sinh viết tách dòng) để PDF hiển thị đúng bố cục bài gốc.",
     "   - Nếu không có trang nào chứa bài viết Writing, đặt `found: false`, `ocrText: ''`, `pageNumbers: []`.",
     "   - `pageNumbers`: CHỈ ghi đúng số trang (từ 1 đến " + totalPages + ") có bài viết Writing.",
     "",
