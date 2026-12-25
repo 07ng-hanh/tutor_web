@@ -11,6 +11,7 @@ import {
   buildAnnotatedEssayLayout,
   cleanMultilinePdfText,
   cleanWritingPdfText,
+  formatWritingFeedbackBullets,
   resolveWritingAnnotations,
   WRITING_CATEGORY_META,
   WRITING_CATEGORY_ORDER,
@@ -23,10 +24,9 @@ import {
   MarginConnectorArrow,
   OverflowPointerIcon,
 } from "@/lib/reports/writing-pdf-svg";
-import {
-  buildDefaultWritingComment,
-  type B1WriteGrading,
-  type WritingImprovementPoint,
+import type {
+  B1WriteGrading,
+  WritingImprovementPoint,
 } from "@/lib/schemas/submission-analysis";
 
 export interface WritingFeedbackPdfProps {
@@ -34,18 +34,12 @@ export interface WritingFeedbackPdfProps {
   studentCode?: string;
   sessionNumber: number | null;
   sessionDate: string | null;
+  taskLabel?: string;
   taskPrompt: string;
   studentText: string;
   grading: B1WriteGrading;
   teacherFeedback: string | null;
 }
-
-const CRITERION_SHORT_LABELS: Record<string, string> = {
-  content: "Content (Nội dung)",
-  communicative_achievement: "Giao tiếp",
-  organisation: "Mạch lạc",
-  language: "Ngôn ngữ",
-};
 
 const TASK_TYPE_LABELS: Record<string, string> = {
   email: "Email",
@@ -66,28 +60,6 @@ function ensureBeVietnamProFontRegistered() {
     ],
   });
   fontRegistered = true;
-}
-
-function formatCefrBadge(
-  indicativeLevel: string,
-  averageBand: number | null
-): string {
-  if (averageBand !== null) {
-    if (averageBand >= 4.5) return "CEFR: B2";
-    if (averageBand >= 4.0) return "CEFR: B1+";
-    if (averageBand >= 3.0) return "CEFR: B1";
-    if (averageBand >= 2.0) return "CEFR: A2+";
-    if (averageBand >= 1.0) return "CEFR: A2";
-    return "CEFR: A1";
-  }
-
-  const matched = indicativeLevel.match(/\b(C2|C1|B2|B1\+|B1|A2\+|A2|A1)\b/i);
-  if (matched?.[1]) {
-    return `CEFR: ${matched[1].toUpperCase()}`;
-  }
-
-  const fallback = cleanWritingPdfText(indicativeLevel);
-  return fallback ? `CEFR: ${fallback}` : "CEFR: Chưa xếp mức";
 }
 
 function chunkPairs<T>(items: T[]): T[][] {
@@ -592,6 +564,24 @@ const styles = StyleSheet.create({
     lineHeight: 1.38,
     color: "#1E293B",
   },
+  bulletItem: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 4,
+    marginBottom: 2.5,
+  },
+  bulletDot: {
+    fontSize: 7.4,
+    fontWeight: 700,
+    color: "#0F766E",
+    lineHeight: 1.35,
+  },
+  bulletText: {
+    flex: 1,
+    fontSize: 7.2,
+    lineHeight: 1.38,
+    color: "#1E293B",
+  },
 });
 
 function AnnotationCardContent({ item }: { item: NumberedWritingAnnotation }) {
@@ -785,6 +775,7 @@ export function WritingFeedbackPdfDocument({
   studentCode,
   sessionNumber,
   sessionDate,
+  taskLabel,
   taskPrompt,
   studentText,
   grading,
@@ -805,11 +796,8 @@ export function WritingFeedbackPdfDocument({
       ? layout.usedCategories
       : WRITING_CATEGORY_ORDER;
 
-  const cefrBadge = formatCefrBadge(
-    grading.indicative_level,
-    grading.average_band
-  );
   const taskTypeLabel = TASK_TYPE_LABELS[grading.task_type] ?? grading.task_type;
+  const cleanedTaskLabel = taskLabel ? cleanWritingPdfText(taskLabel, studentCode) : "";
   const sessionMeta =
     sessionNumber !== null
       ? `Buổi ${sessionNumber}${sessionDate ? ` (${sessionDate})` : ""}`
@@ -837,31 +825,38 @@ export function WritingFeedbackPdfDocument({
     .filter((s) => s.note.length > 0)
     .slice(0, 3);
 
-  const defaultComment = cleanWritingPdfText(
-    buildDefaultWritingComment(grading),
-    studentCode
-  );
-  const cleanedTeacherFeedback = cleanWritingPdfText(
+  const parsedTeacherBullets = formatWritingFeedbackBullets(
     teacherFeedback,
     studentCode
   );
-  const showTeacherNote =
-    cleanedTeacherFeedback.length > 0 &&
-    cleanedTeacherFeedback !== defaultComment;
+  const fallbackBullets = grading.top_3_priorities_vi
+    .map((item) => cleanWritingPdfText(item, studentCode))
+    .filter((item) => item.length > 0);
+  const teacherNoteBullets =
+    parsedTeacherBullets.length > 0 ? parsedTeacherBullets : fallbackBullets;
+  const showTeacherNote = teacherNoteBullets.length > 0;
 
   const allUnmatched = layout.unmatchedAnnotations;
 
   return (
-    <Document title={`Phiếu chấm và sửa bài Writing - ${studentName}`}>
+    <Document
+      title={
+        cleanedTaskLabel
+          ? `Phiếu chấm và sửa bài Writing (${cleanedTaskLabel}) - ${studentName}`
+          : `Phiếu chấm và sửa bài Writing - ${studentName}`
+      }
+    >
       <Page size="A4" style={styles.page}>
         <View style={styles.header}>
           <View style={styles.headerTop}>
             <Text style={styles.title}>PHIẾU CHẤM VÀ SỬA BÀI VIẾT</Text>
             <View style={styles.badgeGroup}>
+              {cleanedTaskLabel ? (
+                <Text style={styles.badge}>{cleanedTaskLabel}</Text>
+              ) : null}
               <Text style={styles.badge}>
                 Part {grading.part} · {taskTypeLabel} · {grading.word_count} từ
               </Text>
-              <Text style={styles.badge}>{cefrBadge}</Text>
             </View>
           </View>
           <View style={styles.metaRow}>
@@ -869,18 +864,6 @@ export function WritingFeedbackPdfDocument({
               Học sinh: <Text style={styles.bold}>{studentName}</Text>
             </Text>
             {sessionMeta ? <Text>{sessionMeta}</Text> : null}
-          </View>
-          <View style={styles.scoreStrip}>
-            {grading.criteria.map((c) => (
-              <View key={c.id} style={styles.scoreCell}>
-                <Text style={styles.scoreLabel}>
-                  {CRITERION_SHORT_LABELS[c.id] ?? c.id}
-                </Text>
-                <Text style={styles.scoreValue}>
-                  {c.score !== null ? `${c.score}/5` : "N/A"}
-                </Text>
-              </View>
-            ))}
           </View>
         </View>
 
@@ -1165,7 +1148,12 @@ export function WritingFeedbackPdfDocument({
             {showTeacherNote ? (
               <View style={styles.teacherNoteBox}>
                 <Text style={styles.blockHeading}>Lời nhắn của giáo viên</Text>
-                <Text style={styles.noteText}>{cleanedTeacherFeedback}</Text>
+                {teacherNoteBullets.map((bullet, idx) => (
+                  <View key={idx} style={styles.bulletItem}>
+                    <Text style={styles.bulletDot}>•</Text>
+                    <Text style={styles.bulletText}>{bullet}</Text>
+                  </View>
+                ))}
               </View>
             ) : null}
           </View>

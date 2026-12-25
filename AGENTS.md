@@ -50,7 +50,8 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## 4. Quy tắc định dạng Phiếu nhận xét Writing (PDF A4)
 - Không hiển thị mã học sinh (`student_code`) và không hiển thị mã/tên bài trên phiếu PDF.
 - Luôn hiển thị đầy đủ đề bài (`taskPrompt`), không cắt gọn.
-- Không hiển thị điểm tổng (`.../20`); chỉ giữ lại mức CEFR (`A1`, `A2`, `A2+`, `B1`, `B1+`, `B2`...) và điểm số thành phần của từng tiêu chí (`/5`).
+- Không hiển thị điểm tổng (`.../20`), không hiển thị mức CEFR (cả tổng thể lẫn từng kỹ năng), và không hiển thị thanh tiêu chí (`Content`, `Giao tiếp`, `Mạch lạc`, `Ngôn ngữ` / `/5`) ở trên header.
+- Phần **Lời nhắn của giáo viên** chỉ giữ lại khuyến nghị cho học sinh dạng bullet point (`• ...`), không kèm điểm số hay CEFR rating.
 - Mọi câu nhận xét, trích dẫn, giải thích và cách sửa phải viết đầy đủ, tuyệt đối không cắt bằng dấu `...` hoặc `…`.
 - Không hiển thị footer (bỏ dòng "Phiếu sửa bài...", "Khổ A4").
 - Không dùng các cụm `"Checklist"`, `"B1 Prelim"` / `"B1 Preliminary"`, `"Ví dụ cụ thể"`.

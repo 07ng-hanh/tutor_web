@@ -8,6 +8,7 @@ import {
   FileImage,
   RefreshCw,
   Save,
+  Sparkles,
 } from "lucide-react";
 import {
   createPhaseReportDraftAction,
@@ -53,6 +54,7 @@ export function A4ReportEditor({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isGeneratingSections, setIsGeneratingSections] = useState(false);
   const [status, setStatus] = useState<ReportStatus>(initialStatus);
   const [content, setContent] = useState<ParentReportContent>(() => ({
     ...initialContent,
@@ -131,6 +133,68 @@ export function A4ReportEditor({
       router.refresh();
     });
   }
+
+  async function handleGenerateSectionsFromManualNotes() {
+    setError(null);
+    setNotice(null);
+    setIsGeneratingSections(true);
+
+    try {
+      const response = await fetch(
+        `/api/reports/${reportId}/generate-sections`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            highlights: content.highlights,
+            areasToPractice: content.areasToPractice,
+            periodLabel: content.periodLabel,
+          }),
+        }
+      );
+
+      const data = (await response.json()) as {
+        ok?: boolean;
+        nextTwoWeeksPlan?: string;
+        parentHomeTips?: string;
+        error?: string;
+      };
+
+      if (
+        !response.ok ||
+        !data.ok ||
+        !data.nextTwoWeeksPlan ||
+        !data.parentHomeTips
+      ) {
+        setError(
+          data.error ??
+            "Không thể tạo Phần 3 & 4 từ nội dung Phần 1–2. Vui lòng thử lại."
+        );
+        return;
+      }
+
+      setContent((prev) => ({
+        ...prev,
+        nextTwoWeeksPlan: data.nextTwoWeeksPlan ?? prev.nextTwoWeeksPlan,
+        parentHomeTips: data.parentHomeTips ?? prev.parentHomeTips,
+      }));
+      setNotice(
+        "AI đã tạo xong Phần 3 (Kế hoạch 2 tuần tới) và Phần 4 (Lời nhắc cho phụ huynh & học sinh) dựa trên Phần 1–2. Hãy kiểm tra lại rồi bấm \"Lưu nháp\" hoặc \"Hoàn tất\"."
+      );
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Không kết nối được API tạo kế hoạch và lời nhắc."
+      );
+    } finally {
+      setIsGeneratingSections(false);
+    }
+  }
+
+  const canGenerateSections =
+    content.highlights.trim().length >= 3 ||
+    content.areasToPractice.trim().length >= 3;
 
   return (
     <div className="flex flex-col gap-5">
@@ -320,6 +384,31 @@ export function A4ReportEditor({
             </div>
           </div>
 
+          {/* Action button to generate Sections 3 & 4 from Sections 1 & 2 */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-teal-300 bg-teal-50/50 px-3 py-2.5">
+            <p className="text-xs text-slate-700">
+              Sau khi điền tay Phần 1 &amp; 2, bấm nút để AI tự động soạn kế
+              hoạch 2 tuần tới (Phần 3) và lời nhắc cho phụ huynh &amp; học sinh
+              (Phần 4).
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isPending || isGeneratingSections || !canGenerateSections}
+              onClick={handleGenerateSectionsFromManualNotes}
+              className="min-h-10 cursor-pointer text-xs"
+            >
+              <Sparkles
+                data-icon="inline-start"
+                aria-hidden="true"
+                className={isGeneratingSections ? "animate-pulse" : undefined}
+              />
+              {isGeneratingSections
+                ? "Đang tạo Phần 3 & 4…"
+                : "AI tạo Phần 3 & 4 từ Phần 1–2"}
+            </Button>
+          </div>
+
           {/* Section 3: Next 2 weeks plan */}
           <div className="flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-white p-3">
             <Label
@@ -346,7 +435,7 @@ export function A4ReportEditor({
               htmlFor="report-parent-tips"
               className="text-xs font-bold text-teal-800"
             >
-              4. Gợi ý đồng hành cho phụ huynh ở nhà
+              4. Lời nhắc &amp; gợi ý đồng hành cho phụ huynh và học sinh
             </Label>
             <Textarea
               id="report-parent-tips"

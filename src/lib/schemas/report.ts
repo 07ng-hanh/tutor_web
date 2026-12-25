@@ -54,3 +54,31 @@ export const saveZaloSummarySchema = z.object({
   studentId: z.string().uuid(),
   zaloSummary: z.string().trim().min(1).max(2000),
 });
+
+export const generateReportSectionsRequestSchema = z
+  .object({
+    highlights: z.string().trim().max(3000),
+    areasToPractice: z.string().trim().max(3000),
+    periodLabel: z.string().trim().max(120).optional().default(""),
+  })
+  .refine(
+    (data) =>
+      data.highlights.length >= 3 || data.areasToPractice.length >= 3,
+    {
+      message:
+        "Vui lòng nhập ít nhất Phần 1 (Điểm nổi bật) hoặc Phần 2 (Cần tập trung cải thiện) trước khi tạo Phần 3 & 4.",
+    }
+  );
+
+export type GenerateReportSectionsRequest = z.infer<
+  typeof generateReportSectionsRequestSchema
+>;
+
+export const generatedReportSectionsAiOutputSchema = z.object({
+  nextTwoWeeksPlan: z.string().trim().min(1).max(3000),
+  parentHomeTips: z.string().trim().min(1).max(2000),
+});
+
+export type GeneratedReportSectionsAiOutput = z.infer<
+  typeof generatedReportSectionsAiOutputSchema
+>;

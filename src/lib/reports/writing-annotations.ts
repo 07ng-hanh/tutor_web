@@ -636,3 +636,84 @@ export function buildAnnotatedEssayLayout(
     totalCount: nextNumber - 1,
   };
 }
+
+/**
+ * Chuẩn hóa "Lời nhắn của giáo viên" cho Writing thành danh sách bullet point sạch:
+ * loại bỏ mọi rating CEFR (tổng thể & từng kỹ năng), điểm tổng /20, điểm thành phần /5,
+ * số từ, nhãn tiêu chí cũ (Content/CA/Org/Lang/Giao tiếp/Mạch lạc/Ngôn ngữ) và ký tự đầu dòng thừa.
+ */
+export function formatWritingFeedbackBullets(
+  rawFeedback: string | null | undefined,
+  studentCode?: string
+): string[] {
+  const raw = (rawFeedback ?? "").trim();
+  if (!raw) return [];
+
+  // Loại bỏ các đoạn header cũ dạng "Điểm: .../20 (...) | Content: .../5 ... (N từ)."
+  const normalized = raw
+    .replace(
+      /Điểm\s*:\s*\d+\s*\/\s*20\s*(?:\([^)]*\))?\s*\|[^.\n]*\.?\s*/gi,
+      ""
+    )
+    .replace(
+      /(?:^|[|\n;])\s*(?:Content|CA|Org|Lang|Giao tiếp|Mạch lạc|Ngôn ngữ|Communicative Achievement|Organisation|Language)\s*:\s*(?:\d+\s*\/\s*5|N\/A)\s*(?:[·|,;\-]?\s*)/gi,
+      "\n"
+    )
+    .replace(/\(\s*TB\s+[\d.,]+\s*[—–-][^)]*\)/gi, "")
+    .replace(
+      /\bCEFR\s*:?\s*(?:C2|C1|B2\+?|B1\+?|A2\+?|A1|Chưa xếp mức)?\b/gi,
+      ""
+    )
+    .replace(
+      /\b(?:trình độ|mức(?:\s*độ)?)\s*(?:CEFR\s*)?(?:C2|C1|B2\+?|B1\+?|A2\+?|A1)\b/gi,
+      ""
+    )
+    .replace(/\(\s*\d+\s*từ\s*\)/gi, "")
+    .replace(/\b\d+\s*\/\s*20\b/g, "")
+    .replace(/\b(?:TB|Điểm)\s*:?\s*\d+(?:[.,]\d+)?\s*(?:\/\s*5)?/gi, "")
+    .replace(/\bƯu tiên sửa\s*:\s*/gi, "\n");
+
+  // Nếu còn phần "A / B / C" trên 1 dòng từ format cũ, tách thành từng bullet riêng
+  const expandedLines: string[] = [];
+  for (const rawLine of normalized.split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed) continue;
+    if (
+      /^Ưu tiên sửa/i.test(raw) ||
+      (trimmed.includes(" / ") &&
+        !trimmed.startsWith("•") &&
+        !trimmed.startsWith("-") &&
+        !trimmed.startsWith("*"))
+    ) {
+      for (const part of trimmed.split(/\s+\/\s+/)) {
+        expandedLines.push(part);
+      }
+    } else {
+      expandedLines.push(trimmed);
+    }
+  }
+
+  const bullets: string[] = [];
+  for (const line of expandedLines) {
+    let cleaned = line
+      .replace(/^\s*(?:[•\-*·▪◦]+|\d+[.)])\s*/, "")
+      .replace(/^\s*\|\s*/, "")
+      .replace(/\s*\|\s*$/, "")
+      .trim();
+
+    cleaned = cleanWritingPdfText(cleaned, studentCode);
+
+    // Bỏ dòng chỉ còn lại mức CEFR đứng một mình hoặc dấu câu rời
+    if (
+      !cleaned ||
+      /^(?:C2|C1|B2\+?|B1\+?|A2\+?|A1)$/i.test(cleaned) ||
+      /^[\d\s.,;:|/—–-]+$/.test(cleaned)
+    ) {
+      continue;
+    }
+
+    bullets.push(cleaned);
+  }
+
+  return bullets;
+}

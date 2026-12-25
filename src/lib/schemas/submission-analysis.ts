@@ -137,6 +137,18 @@ export type B1WriteGradingAiOutput = z.infer<
   typeof b1WriteGradingAiOutputSchema
 >;
 
+export const MAX_WRITING_TASKS_PER_SESSION = 3;
+
+export const extractedWritingTaskSchema = z.object({
+  pageNumbers: z.array(z.number().int().min(1)),
+  taskPrompt: z.string().trim(),
+  part: z.number().int().min(1).max(2),
+  taskType: z.enum(["email", "article", "story"]),
+  ocrText: z.string().trim(),
+});
+
+export type ExtractedWritingTask = z.infer<typeof extractedWritingTaskSchema>;
+
 export const fullSubmissionExtractionSchema = z.object({
   vocabulary: z.object({
     found: z.boolean(),
@@ -150,14 +162,7 @@ export const fullSubmissionExtractionSchema = z.object({
     items: z.array(grammarPairSchema),
     summaryVi: z.string().trim(),
   }),
-  writing: z.object({
-    found: z.boolean(),
-    pageNumbers: z.array(z.number().int().min(1)),
-    taskPrompt: z.string().trim(),
-    part: z.number().int().min(1).max(2),
-    taskType: z.enum(["email", "article", "story"]),
-    ocrText: z.string().trim(),
-  }),
+  writingTasks: z.array(extractedWritingTaskSchema).max(MAX_WRITING_TASKS_PER_SESSION),
 });
 
 export type FullSubmissionExtraction = z.infer<
@@ -260,6 +265,20 @@ export const writingPromptOcrSchema = z.object({
 
 export type WritingPromptOcr = z.infer<typeof writingPromptOcrSchema>;
 
+export const writingWorkOcrSchema = z.object({
+  ocrText: z.string().trim(),
+});
+
+export type WritingWorkOcr = z.infer<typeof writingWorkOcrSchema>;
+
+export const createWritingTaskSchema = z.object({
+  studentId: z.string().uuid(),
+  sessionId: z.string().uuid(),
+  title: z.string().trim().max(200).optional(),
+  part: z.number().int().min(1).max(2).default(1),
+  taskType: z.enum(["email", "article", "story"]).default("email"),
+});
+
 export const updateSubmissionFeedbackSchema = z.object({
   submissionId: z.string().uuid(),
   studentId: z.string().uuid(),
@@ -267,6 +286,8 @@ export const updateSubmissionFeedbackSchema = z.object({
   teacherFeedback: z.string().trim().max(8000),
   ocrText: z.string().trim().max(20000).optional(),
   taskPrompt: z.string().trim().max(20000).optional(),
+  part: z.number().int().min(1).max(2).optional(),
+  taskType: z.enum(["email", "article", "story"]).optional(),
 });
 
 export const regradeWritingSubmissionSchema = z.object({
@@ -364,22 +385,20 @@ export function buildDefaultGrammarComment(
 }
 
 export function buildDefaultWritingComment(grading: B1WriteGrading): string {
-  const shortLabels: Record<string, string> = {
-    content: "Content",
-    communicative_achievement: "CA",
-    organisation: "Org",
-    language: "Lang",
-  };
-  const scoresText = grading.criteria
-    .map((c) => `${shortLabels[c.id] ?? c.id}: ${c.score === null ? "N/A" : `${c.score}/5`}`)
-    .join(" · ");
-  const head =
-    grading.total_score !== null
-      ? `Điểm: ${grading.total_score}/20 (TB ${grading.average_band ?? "—"} — ${grading.indicative_level})`
-      : `${grading.indicative_level}`;
-  const priorities =
-    grading.top_3_priorities_vi.length > 0
-      ? ` Ưu tiên sửa: ${grading.top_3_priorities_vi.join(" / ")}.`
-      : "";
-  return `${head} | ${scoresText} (${grading.word_count} từ).${priorities}`;
+  const fromPriorities = grading.top_3_priorities_vi
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+
+  const items =
+    fromPriorities.length > 0
+      ? fromPriorities
+      : (grading.main_improvements_vi ?? [])
+          .map((item) => item.action_tip_vi.trim() || item.title_vi.trim())
+          .filter((item) => item.length > 0);
+
+  if (items.length === 0) {
+    return "• Tiếp tục rà soát lại chính tả, ngữ pháp và dấu câu trước khi nộp bài.";
+  }
+
+  return items.map((item) => `• ${item.replace(/^[•\-*\s]+/, "")}`).join("\n");
 }

@@ -42,12 +42,11 @@ import {
 import type { SubmissionRow } from "@/lib/types/database";
 
 const SECTION_GROUPS: Array<{
-  kind: "vocabulary" | "grammar" | "writing";
+  kind: "vocabulary" | "grammar";
   title: string;
 }> = [
   { kind: "vocabulary", title: "1. Từ vựng" },
-  { kind: "grammar", title: "2. Ngữ pháp" },
-  { kind: "writing", title: "3. Writing" },
+  { kind: "grammar", title: "2. Ngữ pháp (gộp lỗi từ tất cả đề Writing)" },
 ];
 
 function getSectionMetricBadge(sub: SubmissionRow): string | null {
@@ -71,10 +70,7 @@ function getSectionMetricBadge(sub: SubmissionRow): string | null {
   if (sub.section_kind === "writing") {
     const p = writingSectionAnalysisSchema.safeParse(sub.ai_analysis);
     if (!p.success || !p.data.grading) return null;
-    const g = p.data.grading;
-    return g.total_score !== null
-      ? `${g.total_score}/20 · ${g.indicative_level}`
-      : `${g.word_count} từ`;
+    return `${p.data.grading.word_count} từ`;
   }
   return null;
 }
@@ -219,11 +215,11 @@ export function SubmissionsList({
     });
   }
 
-  const uncategorized = submissions.filter(
-    (s) =>
-      s.section_kind !== "vocabulary" &&
-      s.section_kind !== "grammar" &&
-      s.section_kind !== "writing"
+  const visibleSubmissions = submissions.filter(
+    (s) => s.section_kind !== "writing"
+  );
+  const uncategorized = visibleSubmissions.filter(
+    (s) => s.section_kind !== "vocabulary" && s.section_kind !== "grammar"
   );
 
   function renderGroupTable(label: string, items: SubmissionRow[]) {
@@ -470,12 +466,12 @@ export function SubmissionsList({
     <Card>
       <CardHeader>
         <CardTitle className="text-base">
-          Bài làm đã lưu ({submissions.length})
+          Từ vựng &amp; Ngữ pháp đã lưu ({visibleSubmissions.length})
         </CardTitle>
         <CardDescription>
-          Tách thành 3 phần (Từ vựng, Ngữ pháp, Writing). Bấm tên bài để mở
-          ảnh/PDF trong tab mới, bấm Phân tích lại AI để chạy lại OCR/chấm bài,
-          hoặc bấm vào cột Nhận xét để xem bảng/copy danh sách và chỉnh sửa.
+          Lỗi ngữ pháp từ tối đa 3 đề Writing trong buổi được gộp chung vào 1
+          file Ngữ pháp duy nhất. Phần Writing tách thành từng đề riêng ở khung
+          bên dưới.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -491,16 +487,16 @@ export function SubmissionsList({
           </Alert>
         ) : null}
 
-        {submissions.length === 0 ? (
+        {visibleSubmissions.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Chưa có bài làm nào được tải lên trong buổi này.
+            Chưa có mục Từ vựng hoặc Ngữ pháp nào được lưu trong buổi này.
           </p>
         ) : (
           <div className="flex flex-col gap-4">
             {SECTION_GROUPS.map((group) =>
               renderGroupTable(
                 group.title,
-                submissions.filter((s) => s.section_kind === group.kind)
+                visibleSubmissions.filter((s) => s.section_kind === group.kind)
               )
             )}
             {uncategorized.length > 0

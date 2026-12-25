@@ -5,10 +5,13 @@ import { buildStrictWriteRubricInstructions } from "@/lib/benchmarks/b1-prelim-w
 import {
   b1WriteGradingAiOutputSchema,
   fullSubmissionExtractionSchema,
+  MAX_WRITING_TASKS_PER_SESSION,
   writingPromptOcrSchema,
+  writingWorkOcrSchema,
   type B1WriteGrading,
   type FullSubmissionExtraction,
   type WritingPromptOcr,
+  type WritingWorkOcr,
 } from "@/lib/schemas/submission-analysis";
 
 export async function gradeWritingStrictlyWithRubric({
@@ -134,7 +137,7 @@ export async function analyzeUploadedSubmissionFile({
   studentName: string;
 }): Promise<{
   extraction: FullSubmissionExtraction;
-  writingGrading: B1WriteGrading | null;
+  writingGradings: Array<B1WriteGrading | null>;
   modelUsed: string;
 }> {
   const instructions = [
@@ -157,13 +160,13 @@ export async function analyzeUploadedSubmissionFile({
     "   - Mỗi mục trả về `{ phrase, meaningVi }`: `phrase` giữ nguyên cụm/cấu trúc tiếng Anh (hoặc `câu/cụm sai -> dạng đúng`), `meaningVi` là giải thích/nghĩa tiếng Việt súc tích (không dùng dấu `;` hoặc `,` trong từng trường).",
     "   - `pageNumbers`: danh sách số trang (từ 1 đến " + totalPages + ") chứa bài tập ngữ pháp hoặc lỗi ngữ pháp gạch chân.",
     "",
-    "3) WRITING (`writing`):",
-    "   - CHỈ OCR và chấm ở đúng những trang thực sự có bài viết Writing (email / article / story / essay / paragraph) của học sinh.",
+    `3) WRITING (\`writingTasks\` — tối đa ${MAX_WRITING_TASKS_PER_SESSION} đề riêng biệt):`,
+    "   - CHỈ OCR ở đúng những trang thực sự có đề bài hoặc bài viết Writing (email / article / story / essay / paragraph) của học sinh.",
+    "   - Nếu trong file có nhiều đề Writing riêng biệt (ví dụ Part 1 email và Part 2 article/story, tối đa 3 đề), tách MỖI đề thành 1 phần tử riêng trong mảng `writingTasks` theo đúng thứ tự xuất hiện.",
     "   - Tuyệt đối KHÔNG gom văn bản từ các trang không phải Writing (Reading, Listening, Từ vựng, Ngữ pháp) vào `ocrText`.",
-    "   - Nếu có đề bài Writing trên trang Writing đó, chép lại vào `taskPrompt`.",
-    "   - OCR NGUYÊN VĂN toàn bộ bài viết của học sinh ở đúng những trang có bài Writing vào `ocrText`: giữ nguyên 100% lỗi chính tả, lỗi ngữ pháp, thiếu chữ, dấu câu của học sinh; TUYỆT ĐỐI KHÔNG tự sửa bài giúp học sinh. Bảo toàn xuống dòng giữa các đoạn văn bằng `\\n\\n` (và giữ riêng dòng lời chào / lời kết email nếu học sinh viết tách dòng) để PDF hiển thị đúng bố cục bài gốc.",
-    "   - Nếu không có trang nào chứa bài viết Writing, đặt `found: false`, `ocrText: ''`, `pageNumbers: []`.",
-    "   - `pageNumbers`: CHỈ ghi đúng số trang (từ 1 đến " + totalPages + ") có bài viết Writing.",
+    "   - Với mỗi đề Writing: chép đầy đủ đề bài vào `taskPrompt` (nếu có); OCR NGUYÊN VĂN bài viết của học sinh vào `ocrText`, giữ nguyên 100% lỗi chính tả, ngữ pháp, thiếu chữ, dấu câu của học sinh; TUYỆT ĐỐI KHÔNG tự sửa bài giúp học sinh. Bảo toàn xuống dòng giữa các đoạn văn bằng `\\n\\n` (và giữ riêng dòng lời chào / lời kết email nếu học sinh viết tách dòng).",
+    "   - `pageNumbers`: CHỈ ghi đúng số trang (từ 1 đến " + totalPages + ") thuộc về đề Writing đó.",
+    "   - Nếu không có trang nào chứa bài viết Writing, trả về mảng rỗng `writingTasks: []`.",
     "",
     "QUY TẮC NGÔN NGỮ: Mọi trường tiếng Việt (`meaningVi`, `summaryVi`) PHẢI viết tiếng Việt có dấu đầy đủ chuẩn Unicode UTF-8, tuyệt đối không viết không dấu.",
   ].join("\n");
@@ -174,7 +177,7 @@ export async function analyzeUploadedSubmissionFile({
       content: [
         {
           type: "text",
-          text: `Tên tệp: "${fileName}" · Tổng số trang: ${totalPages}. QUY TẮC QUÉT TRANG BẮT BUỘC: kiểm tra TỪ VỰNG và NGỮ PHÁP trên TẤT CẢ các trang (1..${totalPages}); riêng WRITING chỉ OCR và chấm ở đúng những trang có bài viết Writing. Đối với mục Từ vựng: CHỈ trích xuất các từ hoặc cụm từ tiếng Anh được khoanh tròn hoặc được gạch chân (bỏ qua chữ cái đáp án A/B/C/D đứng một mình và số thứ tự câu hỏi). Chỉ trả items: [] và found: false khi hoàn toàn không có từ nào được khoanh tròn hoặc gạch chân.`,
+          text: `Tên tệp: "${fileName}" · Tổng số trang: ${totalPages}. QUY TẮC QUÉT TRANG BẮT BUỘC: kiểm tra TỪ VỰNG và NGỮ PHÁP trên TẤT CẢ các trang (1..${totalPages}); riêng WRITING tách thành từng đề riêng trong writingTasks (tối đa ${MAX_WRITING_TASKS_PER_SESSION} đề) và chỉ OCR ở đúng những trang có bài viết Writing. Đối với mục Từ vựng: CHỈ trích xuất các từ hoặc cụm từ tiếng Anh được khoanh tròn hoặc được gạch chân (bỏ qua chữ cái đáp án A/B/C/D đứng một mình và số thứ tự câu hỏi). Chỉ trả items: [] và found: false khi hoàn toàn không có từ nào được khoanh tròn hoặc gạch chân.`,
         },
         {
           type: "file",
@@ -191,24 +194,76 @@ export async function analyzeUploadedSubmissionFile({
     schema: fullSubmissionExtractionSchema,
   });
 
-  let writingGrading: B1WriteGrading | null = null;
-  if (extraction.writing.found && extraction.writing.ocrText.trim().length >= 5) {
-    const graded = await gradeWritingStrictlyWithRubric({
-      studentCode,
-      studentName,
-      ocrText: extraction.writing.ocrText,
-      taskPrompt: extraction.writing.taskPrompt,
-      part: extraction.writing.part,
-      taskType: extraction.writing.taskType,
-    });
-    writingGrading = graded.grading;
-  }
+  const tasks = extraction.writingTasks.slice(0, MAX_WRITING_TASKS_PER_SESSION);
+  const writingGradings = await Promise.all(
+    tasks.map(async (task): Promise<B1WriteGrading | null> => {
+      if (task.ocrText.trim().length < 5) {
+        return null;
+      }
+      const graded = await gradeWritingStrictlyWithRubric({
+        studentCode,
+        studentName,
+        ocrText: task.ocrText,
+        taskPrompt: task.taskPrompt,
+        part: task.part,
+        taskType: task.taskType,
+      });
+      return graded.grading;
+    })
+  );
 
   return {
-    extraction,
-    writingGrading,
+    extraction: {
+      ...extraction,
+      writingTasks: tasks,
+    },
+    writingGradings,
     modelUsed,
   };
+}
+
+export async function extractWritingWorkFromFile({
+  fileBytes,
+  mimeType,
+  fileName,
+}: {
+  fileBytes: Uint8Array;
+  mimeType: string;
+  fileName: string;
+}): Promise<{ result: WritingWorkOcr; modelUsed: string }> {
+  const instructions = [
+    "Bạn là trợ lý OCR bài làm viết tay / đánh máy tiếng Anh (Writing) của học sinh.",
+    "Nhiệm vụ: đọc toàn bộ nội dung BÀI LÀM của học sinh trong ảnh hoặc PDF đính kèm và chép lại NGUYÊN VĂN vào `ocrText`.",
+    "- Giữ nguyên 100% lỗi chính tả, lỗi ngữ pháp, thiếu chữ, lặp từ và dấu câu của học sinh.",
+    "- TUYỆT ĐỐI KHÔNG tự sửa lỗi giúp học sinh, KHÔNG tóm tắt, KHÔNG rút gọn, KHÔNG cắt bằng `...` hay `…`.",
+    "- Bảo toàn xuống dòng giữa các đoạn văn bằng `\\n\\n` (và giữ riêng dòng lời chào / lời kết email nếu học sinh viết tách dòng).",
+    "- Bỏ qua phần đề bài in sẵn nếu cùng xuất hiện trên trang đó; chỉ chép phần bài viết của học sinh.",
+  ].join("\n");
+
+  const messages: UserModelMessage[] = [
+    {
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: `Tên tệp bài làm: "${fileName}". Hãy chép NGUYÊN VĂN toàn bộ bài viết của học sinh (giữ nguyên mọi lỗi sai và xuống dòng) vào trường ocrText.`,
+        },
+        {
+          type: "file",
+          mediaType: mimeType,
+          data: fileBytes,
+        },
+      ],
+    },
+  ];
+
+  const { output, modelUsed } = await runGeminiStructuredOutput({
+    instructions,
+    messages,
+    schema: writingWorkOcrSchema,
+  });
+
+  return { result: output, modelUsed };
 }
 
 export async function extractWritingPromptFromFile({

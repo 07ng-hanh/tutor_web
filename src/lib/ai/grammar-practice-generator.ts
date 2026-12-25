@@ -120,6 +120,45 @@ export function extractGrammarErrorsFromWritingGrading(
   return results.slice(0, 8);
 }
 
+/**
+ * Gộp lỗi ngữ pháp từ nhiều đề Writing (tối đa 3 đề trong 1 buổi học) thành 1 danh sách duy nhất.
+ * Khử trùng theo câu trích dẫn (không phân biệt hoa/thường) và lấy vòng tròn (round-robin)
+ * giữa các đề theo mức độ ảnh hưởng để đảm bảo đề 2/3 không bị đề 1 chiếm hết chỗ.
+ */
+export function extractGrammarErrorsFromMultipleWritingGradings(
+  gradings: B1WriteGrading[],
+  maxErrors = 10
+): WritingGrammarErrorInput[] {
+  if (gradings.length === 0) return [];
+  if (gradings.length === 1) {
+    const single = gradings[0];
+    return single ? extractGrammarErrorsFromWritingGrading(single).slice(0, maxErrors) : [];
+  }
+
+  const perTaskLists = gradings.map((g) => extractGrammarErrorsFromWritingGrading(g));
+  const merged: WritingGrammarErrorInput[] = [];
+  const seen = new Set<string>();
+  const maxLen = Math.max(...perTaskLists.map((list) => list.length));
+
+  for (let round = 0; round < maxLen && merged.length < maxErrors; round += 1) {
+    for (const list of perTaskLists) {
+      const candidate = list[round];
+      if (!candidate) continue;
+      const key = candidate.quote.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(candidate);
+      if (merged.length >= maxErrors) break;
+    }
+  }
+
+  merged.sort(
+    (a, b) => (IMPACT_RANK[a.impact] ?? 2) - (IMPACT_RANK[b.impact] ?? 2)
+  );
+
+  return merged;
+}
+
 export function buildGrammarPairsFromWritingErrors(
   errors: WritingGrammarErrorInput[]
 ): GrammarPair[] {

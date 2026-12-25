@@ -6,6 +6,7 @@ import { AppShell } from "@/components/app-shell";
 import { PendingHomeworkBanner } from "@/components/homework/pending-homework-banner";
 import { GenerateFeedbackCard } from "@/components/sessions/generate-feedback-card";
 import { SessionNoteEditor } from "@/components/sessions/session-note-editor";
+import { SessionWritingPanel } from "@/components/sessions/session-writing-panel";
 import { SubmissionUploadPanel } from "@/components/sessions/submission-upload-panel";
 import { SubmissionsList } from "@/components/sessions/submissions-list";
 import { ZaloSummaryCard } from "@/components/sessions/zalo-summary-card";
@@ -66,6 +67,9 @@ async function SessionWorkspaceContent({
   const textSubmissionsCount = submissions.filter(
     (s) => s.submission_type === "text"
   ).length;
+  const writingSubmissions = [...submissions]
+    .filter((s) => s.section_kind === "writing")
+    .sort((a, b) => a.created_at.localeCompare(b.created_at));
   const approvedAssessments = assessments.filter(
     (a) => a.status === "approved"
   );
@@ -179,6 +183,12 @@ async function SessionWorkspaceContent({
             sessionId={session.id}
           />
         </div>
+
+        <SessionWritingPanel
+          studentId={student.id}
+          sessionId={session.id}
+          writingSubmissions={writingSubmissions}
+        />
 
         <GenerateFeedbackCard
           studentId={student.id}
