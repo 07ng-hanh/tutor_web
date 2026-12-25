@@ -256,7 +256,7 @@ export function A4PdfDocument({ content }: { content: ParentReportContent }) {
 
           <View style={styles.tipsCard}>
             <Text style={styles.sectionTitle}>
-              4. Gợi ý đồng hành cho phụ huynh ở nhà
+              4. Lời nhắc dành cho phụ huynh
             </Text>
             {renderGroups(tipsGroups)}
           </View>

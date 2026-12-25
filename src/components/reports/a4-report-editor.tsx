@@ -435,7 +435,7 @@ export function A4ReportEditor({
               htmlFor="report-parent-tips"
               className="text-xs font-bold text-teal-800"
             >
-              4. Lời nhắc &amp; gợi ý đồng hành cho phụ huynh và học sinh
+              4. Lời nhắc dành cho phụ huynh
             </Label>
             <Textarea
               id="report-parent-tips"

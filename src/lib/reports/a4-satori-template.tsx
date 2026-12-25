@@ -340,7 +340,7 @@ export function A4SatoriTemplate({
               paddingBottom: "8px",
             }}
           >
-            4. Gợi ý đồng hành cho phụ huynh ở nhà
+            4. Lời nhắc dành cho phụ huynh
           </div>
           {renderSatoriGroups(tipsGroups)}
         </div>
